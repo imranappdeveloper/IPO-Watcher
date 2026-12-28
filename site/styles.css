@@ -440,6 +440,13 @@ summary:focus-visible {
 .metric .m-val.pos { color: var(--apply-text); }
 .metric .m-val.neg { color: var(--skip-text); }
 
+.metric .ds {
+  font-size: 10.5px;
+  color: var(--faint);
+  margin-top: 1px;
+  white-space: nowrap;
+}
+
 .chevron {
   color: var(--faint);
   transition: transform 0.18s ease;

@@ -203,6 +203,36 @@
     return "";
   }
 
+  function parseNums(val) {
+    const s = String(val ?? "").replace(/,/g, "").replace(/−/g, "-");
+    const matches = s.match(/-?\d+(?:\.\d+)?/g);
+    if (!matches) return [];
+    const nums = matches.map(Number);
+    if (nums.length >= 2 && nums[0] < 0 && nums[1] > 0 && s.trimStart().startsWith("+")) {
+      nums[1] = Math.abs(nums[1]);
+    }
+    return nums;
+  }
+
+  function formatAvgRange(val, { prefix = "", suffix = "", signed = false, decimals = 1, inr = false } = {}) {
+    const raw = String(val ?? "").trim();
+    if (!raw || raw.toLowerCase() === "n/a") return { primary: "N/A", caption: "" };
+    const nums = parseNums(raw);
+    if (nums.length < 2) return { primary: raw, caption: "" };
+    const avg = (nums[0] + nums[1]) / 2;
+    const isInt = Math.abs(avg - Math.round(avg)) < 0.05;
+    const fmt = inr
+      ? `₹${Math.round(avg).toLocaleString("en-IN")}`
+      : isInt && decimals === 0
+        ? String(Math.round(avg))
+        : avg.toFixed(decimals).replace(/\.0$/, "");
+    const sign = signed && avg > 0 && !fmt.startsWith("+") ? "+" : "";
+    return {
+      primary: `${prefix}${sign}${fmt}${suffix}`,
+      caption: raw,
+    };
+  }
+
   function renderIpoCard(ipo) {
     const peVal = hasVal(ipo.pe_ratio) ? ipo.pe_ratio : ipo.pe;
     const peHtml = hasVal(peVal) && hasVal(ipo.industry_pe)
@@ -219,6 +249,11 @@
       ? `<div class="detail-cell"><div class="dl">Issue Size / Fresh</div><div class="dv tabular">${issueParts.length ? issueParts.join(" · ") : "—"}</div><div class="ds">${freshVal ? `Fresh: ${esc(freshVal.includes("%") ? freshVal : `${freshVal}%`)}` : ""}</div></div>`
       : "";
     const trendArrow = formatTrendArrow(ipo.gmp_trend);
+    const gmpPctAvg = formatAvgRange(ipo.gmp_pct, { suffix: "%", signed: true, decimals: 1 });
+    const gmpRsAvg = formatAvgRange(ipo.gmp, { inr: true, decimals: 0 });
+    const estListAvg = formatAvgRange(ipo.est_listing, { prefix: "~", inr: true, decimals: 0 });
+    const profitAvg = formatAvgRange(ipo.est_profit, { prefix: "~", inr: true, decimals: 0 });
+    const subAvg = formatAvgRange(ipo.sub_total, { suffix: "x", decimals: 1 });
     const warnHtml = ipo.verdict_warn
       ? `<span class="warn">⚠ ${esc(ipo.verdict_warn)}</span>`
       : "";
@@ -240,11 +275,13 @@
           <span class="badge ${esc(ipo.verdict)}">${esc(ipo.verdict)}</span>
           <div class="metric">
             <div class="m-label">GMP</div>
-            <div class="m-val tabular ${gmpClass(ipo.gmp_pct_num)}">${esc(ipo.gmp_pct || "N/A")}${trendArrow}</div>
+            <div class="m-val tabular ${gmpClass(ipo.gmp_pct_num)}">${esc(gmpPctAvg.primary)}${trendArrow}</div>
+            ${gmpPctAvg.caption ? `<div class="ds tabular">${esc(gmpPctAvg.caption)}</div>` : ""}
           </div>
           <div class="metric hide-xs">
             <div class="m-label">Sub</div>
-            <div class="m-val tabular">${esc(ipo.sub_total || "N/A")}</div>
+            <div class="m-val tabular">${esc(subAvg.primary)}</div>
+            ${subAvg.caption ? `<div class="ds tabular">${esc(subAvg.caption)}</div>` : ""}
           </div>
           <div class="metric hide-xs">
             <div class="m-label">Min Invest</div>
@@ -265,17 +302,18 @@
             </div>
             <div class="detail-cell">
               <div class="dl">GMP / Est. Listing</div>
-              <div class="dv tabular ${gmpClass(ipo.gmp_pct_num)}">${esc(ipo.gmp || "N/A")} (${esc(ipo.gmp_pct || "N/A")}${trendArrow})</div>
-              <div class="ds">Est. listing: ${esc(ipo.est_listing || "N/A")}</div>
+              <div class="dv tabular ${gmpClass(ipo.gmp_pct_num)}">${esc(gmpRsAvg.primary)} (${esc(gmpPctAvg.primary)}${trendArrow})</div>
+              ${gmpRsAvg.caption || gmpPctAvg.caption ? `<div class="ds tabular">Range: ${esc(gmpRsAvg.caption || ipo.gmp)} · ${esc(gmpPctAvg.caption || ipo.gmp_pct)}</div>` : ""}
+              <div class="ds">Est. listing: ${esc(estListAvg.primary)}${estListAvg.caption ? ` (${esc(estListAvg.caption)})` : ""}</div>
             </div>
             <div class="detail-cell">
               <div class="dl">Min Invest / Profit</div>
               <div class="dv tabular">${esc(ipo.min_invest || "N/A")}</div>
-              <div class="ds">Est. profit: ${esc(ipo.est_profit || "N/A")}</div>
+              <div class="ds">Est. profit: ${esc(profitAvg.primary)}${profitAvg.caption ? ` (${esc(profitAvg.caption)})` : ""}</div>
             </div>
             <div class="detail-cell">
               <div class="dl">Subscription</div>
-              <div class="dv tabular">${esc(ipo.sub_total || "N/A")}</div>
+              <div class="dv tabular">${esc(subAvg.primary)}${subAvg.caption ? ` <span class="ds">(${esc(subAvg.caption)})</span>` : ""}</div>
               <div class="ds">${esc(ipo.sub_breakdown || "N/A")}</div>
               ${oddsHtml}
             </div>
@@ -347,7 +385,10 @@
       els.listingsCount.textContent = `${listings.length} listing`;
       els.listingsList.innerHTML = listings
         .map((item) => {
-          const gmpRs = hasVal(item.gmp) ? `${esc(item.gmp)}/sh` : "";
+          const gmpPctAvg = formatAvgRange(item.gmp_pct, { suffix: "%", signed: true, decimals: 1 });
+          const gmpRsAvg = formatAvgRange(item.gmp, { inr: true, decimals: 0 });
+          const estListAvg = formatAvgRange(item.est_listing, { prefix: "~", inr: true, decimals: 0 });
+          const profitAvg = formatAvgRange(item.est_profit, { prefix: "~", inr: true, decimals: 0 });
           const lotTxt = hasVal(item.lot_size)
             ? (String(item.lot_size).toLowerCase().includes("/lot") ? item.lot_size : `${item.lot_size}/lot`)
             : "";
@@ -365,17 +406,19 @@
             <div class="listing-metrics">
               <div class="metric">
                 <div class="m-label">Issue → Est.</div>
-                <div class="m-val tabular">${esc(item.issue_price || "N/A")} → ${esc(item.est_listing || "N/A")}</div>
+                <div class="m-val tabular">${esc(item.issue_price || "N/A")} → ${esc(estListAvg.primary)}</div>
+                ${estListAvg.caption ? `<div class="ds tabular">${esc(estListAvg.caption)}</div>` : ""}
               </div>
               <div class="metric">
                 <div class="m-label">GMP</div>
-                <div class="m-val tabular pos">${esc(item.gmp_pct || "N/A")}</div>
-                ${gmpRs ? `<div class="ds">${gmpRs}</div>` : ""}
+                <div class="m-val tabular pos">${esc(gmpPctAvg.primary)}</div>
+                <div class="ds tabular">${esc(gmpRsAvg.primary)}${gmpPctAvg.caption ? ` · ${esc(gmpPctAvg.caption)}` : ""}</div>
+                ${gmpRsAvg.caption ? `<div class="ds tabular">${esc(gmpRsAvg.caption)}/sh</div>` : ""}
               </div>
               <div class="metric">
                 <div class="m-label">Est. Profit</div>
-                <div class="m-val tabular">${esc(item.est_profit || "N/A")}</div>
-                ${lotTxt ? `<div class="ds">${esc(lotTxt)}</div>` : ""}
+                <div class="m-val tabular">${esc(profitAvg.primary)}</div>
+                ${profitAvg.caption ? `<div class="ds tabular">${esc(profitAvg.caption)}</div>` : (lotTxt ? `<div class="ds">${esc(lotTxt)}</div>` : "")}
               </div>
             </div>
           </div>
@@ -429,16 +472,22 @@
           ? `${item.gmp_delta >= 0 ? "+" : ""}${item.gmp_delta.toFixed(1)}%`
           : "1 run";
         const rows = item.points
-          .map((p) => `
+          .map((p) => {
+            const pGmpPct = formatAvgRange(p.gmp_pct, { suffix: "%", signed: true, decimals: 1 });
+            const pGmpRs = formatAvgRange(p.gmp, { inr: true, decimals: 0 });
+            const pSub = formatAvgRange(p.sub_total, { suffix: "x", decimals: 1 });
+            return `
             <tr>
               <td class="tabular">${esc(p.date_label)} · ${esc(p.slot.toUpperCase())}</td>
               <td><span class="badge ${esc(p.verdict)}">${esc(p.verdict)}</span></td>
-              <td class="tabular ${gmpClass(p.gmp_pct_num)}">${esc(p.gmp)} (${esc(p.gmp_pct)})</td>
-              <td class="tabular">${esc(p.sub_total)}</td>
+              <td class="tabular ${gmpClass(p.gmp_pct_num)}">${esc(pGmpRs.primary)} (${esc(pGmpPct.primary)})${pGmpPct.caption ? `<div class="ds">${esc(pGmpRs.caption || p.gmp)} · ${esc(pGmpPct.caption)}</div>` : ""}</td>
+              <td class="tabular">${esc(pSub.primary)}${pSub.caption ? `<div class="ds">${esc(pSub.caption)}</div>` : ""}</td>
               <td>${esc(p.sub_breakdown || "—")}</td>
             </tr>
-          `)
+          `;
+          })
           .join("");
+        const latestAvg = formatAvgRange(item.latest_gmp_pct, { suffix: "%", signed: true, decimals: 1 });
         return `
           <details class="ipo-card" data-verdict="${esc(item.latest_verdict)}" data-ipo-key="${esc(item.key)}">
             <summary>
@@ -453,7 +502,8 @@
               <span class="badge ${esc(item.latest_verdict)}">${esc(item.latest_verdict)}</span>
               <div class="metric">
                 <div class="m-label">Latest GMP</div>
-                <div class="m-val tabular ${gmpClass(item.latest_gmp_pct_num)}">${esc(item.latest_gmp_pct)}</div>
+                <div class="m-val tabular ${gmpClass(item.latest_gmp_pct_num)}">${esc(latestAvg.primary)}</div>
+                ${latestAvg.caption ? `<div class="ds tabular">${esc(latestAvg.caption)}</div>` : ""}
               </div>
               <div class="metric hide-xs">
                 <div class="m-label">Trend</div>
