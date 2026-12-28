@@ -189,13 +189,36 @@
     return filtered;
   }
 
+  function hasVal(v) {
+    if (v === null || v === undefined) return false;
+    const s = String(v).trim();
+    return s !== "" && s.toLowerCase() !== "n/a";
+  }
+
+  function formatTrendArrow(trend) {
+    const t = String(trend || "").trim().toLowerCase();
+    if (t === "up" || t === "rising") return " ↑";
+    if (t === "down" || t === "falling") return " ↓";
+    if (t === "flat" || t === "stable") return " →";
+    return "";
+  }
+
   function renderIpoCard(ipo) {
-    const peHtml = ipo.pe && ipo.industry_pe
-      ? `<div class="detail-cell"><div class="dl">P/E vs Industry</div><div class="dv tabular">${esc(ipo.pe)}</div><div class="ds">Sector: ${esc(ipo.industry_pe)}</div></div>`
+    const peVal = hasVal(ipo.pe_ratio) ? ipo.pe_ratio : ipo.pe;
+    const peHtml = hasVal(peVal) && hasVal(ipo.industry_pe)
+      ? `<div class="detail-cell"><div class="dl">P/E vs Industry</div><div class="dv tabular">${esc(peVal)}</div><div class="ds">Sector: ${esc(ipo.industry_pe)}</div></div>`
       : "";
-    const anchorHtml = ipo.anchor
-      ? `<div class="detail-cell"><div class="dl">Anchor Book</div><div class="dv">${esc(ipo.anchor)}</div></div>`
+    const anchorVal = hasVal(ipo.anchor_summary) ? ipo.anchor_summary : ipo.anchor;
+    const anchorHtml = hasVal(anchorVal)
+      ? `<div class="detail-cell"><div class="dl">Anchor Book</div><div class="dv">${esc(anchorVal)}</div></div>`
       : "";
+    const issueParts = [];
+    if (hasVal(ipo.issue_size)) issueParts.push(esc(ipo.issue_size));
+    const freshVal = hasVal(ipo.fresh_pct) ? String(ipo.fresh_pct).trim() : "";
+    const issueHtml = issueParts.length || freshVal
+      ? `<div class="detail-cell"><div class="dl">Issue Size / Fresh</div><div class="dv tabular">${issueParts.length ? issueParts.join(" · ") : "—"}</div><div class="ds">${freshVal ? `Fresh: ${esc(freshVal.includes("%") ? freshVal : `${freshVal}%`)}` : ""}</div></div>`
+      : "";
+    const trendArrow = formatTrendArrow(ipo.gmp_trend);
     const warnHtml = ipo.verdict_warn
       ? `<span class="warn">⚠ ${esc(ipo.verdict_warn)}</span>`
       : "";
@@ -217,7 +240,7 @@
           <span class="badge ${esc(ipo.verdict)}">${esc(ipo.verdict)}</span>
           <div class="metric">
             <div class="m-label">GMP</div>
-            <div class="m-val tabular ${gmpClass(ipo.gmp_pct_num)}">${esc(ipo.gmp_pct || "N/A")}</div>
+            <div class="m-val tabular ${gmpClass(ipo.gmp_pct_num)}">${esc(ipo.gmp_pct || "N/A")}${trendArrow}</div>
           </div>
           <div class="metric hide-xs">
             <div class="m-label">Sub</div>
@@ -242,7 +265,7 @@
             </div>
             <div class="detail-cell">
               <div class="dl">GMP / Est. Listing</div>
-              <div class="dv tabular ${gmpClass(ipo.gmp_pct_num)}">${esc(ipo.gmp || "N/A")} (${esc(ipo.gmp_pct || "N/A")})</div>
+              <div class="dv tabular ${gmpClass(ipo.gmp_pct_num)}">${esc(ipo.gmp || "N/A")} (${esc(ipo.gmp_pct || "N/A")}${trendArrow})</div>
               <div class="ds">Est. listing: ${esc(ipo.est_listing || "N/A")}</div>
             </div>
             <div class="detail-cell">
@@ -261,6 +284,7 @@
               <div class="dv tabular">${esc(ipo.listing_date || "TBA")}</div>
               <div class="ds">Close: ${esc(ipo.close_date || "TBA")}</div>
             </div>
+            ${issueHtml}
             ${anchorHtml}
             ${peHtml}
           </div>
@@ -322,31 +346,41 @@
       els.listingsSection.hidden = false;
       els.listingsCount.textContent = `${listings.length} listing`;
       els.listingsList.innerHTML = listings
-        .map((item) => `
+        .map((item) => {
+          const gmpRs = hasVal(item.gmp) ? `${esc(item.gmp)}/sh` : "";
+          const lotTxt = hasVal(item.lot_size)
+            ? (String(item.lot_size).toLowerCase().includes("/lot") ? item.lot_size : `${item.lot_size}/lot`)
+            : "";
+          const subTag = hasVal(item.sub_total) ? `<span class="tag">Sub ${esc(item.sub_total)}</span>` : "";
+          return `
           <div class="listing-card">
             <div>
               <div class="ipo-name">${esc(item.name)}</div>
               <div class="ipo-sub">
                 <span class="tag">${esc(item.category || "")}</span>
+                ${subTag}
                 <span>${esc(item.exchange || "")}</span>
               </div>
             </div>
             <div class="listing-metrics">
               <div class="metric">
-                <div class="m-label">Issue</div>
-                <div class="m-val tabular">${esc(item.issue_price || "N/A")}</div>
-              </div>
-              <div class="metric">
-                <div class="m-label">Est. List</div>
-                <div class="m-val tabular">${esc(item.est_listing || "N/A")}</div>
+                <div class="m-label">Issue → Est.</div>
+                <div class="m-val tabular">${esc(item.issue_price || "N/A")} → ${esc(item.est_listing || "N/A")}</div>
               </div>
               <div class="metric">
                 <div class="m-label">GMP</div>
                 <div class="m-val tabular pos">${esc(item.gmp_pct || "N/A")}</div>
+                ${gmpRs ? `<div class="ds">${gmpRs}</div>` : ""}
+              </div>
+              <div class="metric">
+                <div class="m-label">Est. Profit</div>
+                <div class="m-val tabular">${esc(item.est_profit || "N/A")}</div>
+                ${lotTxt ? `<div class="ds">${esc(lotTxt)}</div>` : ""}
               </div>
             </div>
           </div>
-        `)
+        `;
+        })
         .join("");
     } else {
       els.listingsSection.hidden = true;
