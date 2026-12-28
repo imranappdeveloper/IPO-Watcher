@@ -31,12 +31,14 @@
     listHeading: document.getElementById("list-heading"),
     ipoList: document.getElementById("ipo-list"),
     toggleAllBtn: document.getElementById("toggle-all-btn"),
+    clearFiltersBtn: document.getElementById("clear-filters-btn"),
     listingsSection: document.getElementById("listings-section"),
     listingsCount: document.getElementById("listings-count"),
     listingsList: document.getElementById("listings-list"),
     historySearch: document.getElementById("history-search"),
     historySummary: document.getElementById("history-summary"),
     historyList: document.getElementById("history-list"),
+    historyClearBtn: document.getElementById("history-clear-btn"),
     historyToggleAll: document.getElementById("history-toggle-all"),
     footerSources: document.getElementById("footer-sources"),
     footerUpdated: document.getElementById("footer-updated"),
@@ -105,6 +107,59 @@
     els.slotPm.classList.toggle("active", state.selectedSlot === "pm");
   }
 
+  function hasActiveSnapshotFilters() {
+    return (
+      state.filters.category !== "all" ||
+      state.filters.verdict !== "all" ||
+      state.filters.status !== "all" ||
+      state.filters.search.trim() !== "" ||
+      state.sort !== "verdict"
+    );
+  }
+
+  function hasActiveHistoryFilters() {
+    return (
+      state.historyFilter.category !== "all" ||
+      state.historyFilter.search.trim() !== ""
+    );
+  }
+
+  function clearSnapshotFilters() {
+    state.filters = { category: "all", verdict: "all", status: "all", search: "" };
+    state.sort = "verdict";
+    els.searchInput.value = "";
+    els.sortSelect.value = "verdict";
+    document.querySelectorAll(".chip-group[data-filter]").forEach((group) => {
+      group.querySelectorAll(".chip").forEach((c) => {
+        c.classList.toggle("active", c.dataset.value === "all");
+      });
+    });
+    renderSnapshot();
+  }
+
+  function clearHistoryFilters() {
+    state.historyFilter = { category: "all", search: "" };
+    els.historySearch.value = "";
+    document.querySelectorAll(".chip-group[data-history-filter]").forEach((group) => {
+      group.querySelectorAll(".chip").forEach((c) => {
+        c.classList.toggle("active", c.dataset.value === "all");
+      });
+    });
+    renderHistory();
+  }
+
+  const MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+  function parseShortDate(label) {
+    const m = String(label || "").trim().match(/^(\d{1,2})\s+([A-Za-z]{3})/);
+    if (!m) return Number.MAX_SAFE_INTEGER;
+    const month = MONTHS[m[2].toLowerCase()];
+    if (month === undefined) return Number.MAX_SAFE_INTEGER;
+    // Treat Jan/Feb dates during a Dec snapshot as next year
+    const snapMonth = Number((state.selectedDate || "").split("-")[1] || 1) - 1;
+    const yearOffset = snapMonth >= 10 && month <= 2 ? 1 : 0;
+    return (yearOffset * 12 + month) * 32 + Number(m[1]);
+  }
+
   function filterAndSortIpos(ipos) {
     const q = state.filters.search.trim().toLowerCase();
     const filtered = ipos.filter((ipo) => {
@@ -126,7 +181,7 @@
         case "min_asc":
           return (a.min_invest_num || Infinity) - (b.min_invest_num || Infinity);
         case "close_asc":
-          return String(a.close_date || "").localeCompare(String(b.close_date || ""));
+          return parseShortDate(a.close_date) - parseShortDate(b.close_date);
         default:
           return a.verdict_rank - b.verdict_rank || b.gmp_pct_num - a.gmp_pct_num;
       }
@@ -240,13 +295,15 @@
     els.listHeading.textContent = `${snap.date_label} · ${snap.time_label}`;
     els.footerSources.textContent = snap.sources ? `Sources: ${snap.sources}` : "Sources: —";
 
+    els.clearFiltersBtn.hidden = !hasActiveSnapshotFilters();
+
     const showOnlyListings = state.filters.status === "listing";
     const shownIpos = showOnlyListings ? [] : filterAndSortIpos(snap.ipos);
 
     if (showOnlyListings) {
-      els.ipoList.innerHTML = `<div class="empty-state">Showing <strong>Listing Today</strong> below.</div>`;
+      els.ipoList.innerHTML = `<div class="empty-state">Showing <strong>Listing Today</strong> below.<div><button type="button" class="clear-btn inline-clear-btn">Clear filters</button></div></div>`;
     } else if (!shownIpos.length) {
-      els.ipoList.innerHTML = `<div class="empty-state">No IPOs match these filters. Try clearing search or filter chips.</div>`;
+      els.ipoList.innerHTML = `<div class="empty-state">No IPOs match these filters.<div><button type="button" class="clear-btn inline-clear-btn">Clear filters</button></div></div>`;
     } else {
       els.ipoList.innerHTML = shownIpos.map(renderIpoCard).join("");
     }
@@ -325,8 +382,10 @@
       <span class="stat-pill"><strong>${state.data?.snapshots?.length || 0}</strong> Snapshots</span>
     `;
 
+    els.historyClearBtn.hidden = !hasActiveHistoryFilters();
+
     if (!list.length) {
-      els.historyList.innerHTML = `<div class="empty-state">No historical IPOs match this filter.</div>`;
+      els.historyList.innerHTML = `<div class="empty-state">No historical IPOs match this filter.<div><button type="button" class="clear-btn inline-history-clear-btn">Clear filters</button></div></div>`;
       return;
     }
 
@@ -477,7 +536,14 @@
     els.ipoList.addEventListener("toggle", () => syncToggleBtn(els.ipoList, els.toggleAllBtn), true);
     els.historyList.addEventListener("toggle", () => syncToggleBtn(els.historyList, els.historyToggleAll), true);
 
+    els.clearFiltersBtn.addEventListener("click", clearSnapshotFilters);
+    els.historyClearBtn.addEventListener("click", clearHistoryFilters);
+
     els.ipoList.addEventListener("click", (e) => {
+      if (e.target.closest(".inline-clear-btn")) {
+        clearSnapshotFilters();
+        return;
+      }
       const btn = e.target.closest(".view-history-btn");
       if (!btn) return;
       const name = btn.dataset.name || "";
@@ -486,6 +552,12 @@
       setTab("history");
       const first = els.historyList.querySelector("details.ipo-card");
       if (first) first.open = true;
+    });
+
+    els.historyList.addEventListener("click", (e) => {
+      if (e.target.closest(".inline-history-clear-btn")) {
+        clearHistoryFilters();
+      }
     });
   }
 

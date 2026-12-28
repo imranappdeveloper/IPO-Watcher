@@ -290,6 +290,33 @@ summary:focus-visible {
   color: var(--text);
 }
 
+.clear-btn {
+  border: 1px solid rgba(248, 113, 113, 0.4);
+  background: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  align-self: center;
+  margin-left: auto;
+}
+
+.clear-btn:hover {
+  background: rgba(239, 68, 68, 0.22);
+  color: #fecaca;
+}
+
+.clear-btn[hidden] {
+  display: none;
+}
+
+.empty-state .clear-btn {
+  margin: 10px auto 0;
+  display: inline-block;
+}
+
 .count-pill {
   font-size: 12px;
   color: var(--muted);
