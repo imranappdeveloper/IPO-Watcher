@@ -165,31 +165,158 @@ def format_trend(raw) -> str:
     return f' <span class="trend-fl">{txt}</span>'
 
 
-def format_extra_line(ipo: dict) -> str:
-    """Build optional 1-line quality strip (Issue Size · Fresh % · P/E · Anchor)."""
-    parts = []
-    if ipo.get("issue_size"):
-        parts.append(esc(ipo.get("issue_size")))
-    if ipo.get("fresh_pct") not in (None, ""):
-        fp = str(ipo.get("fresh_pct")).strip()
-        if not fp.endswith("%"):
-            fp = f"{fp}%"
-        parts.append(f"Fresh {esc(fp)}")
-    if ipo.get("pe_ratio"):
-        pe = str(ipo.get("pe_ratio")).strip()
-        parts.append(esc(pe) if pe.lower().startswith("p/e") else f"P/E {esc(pe)}")
-    if ipo.get("anchor_summary"):
-        a = str(ipo.get("anchor_summary")).strip()
-        alow = a.lower()
-        if alow.startswith("strong"):
-            parts.append(f'Anchor: <span class="anc-strong">{esc(a)}</span>')
-        elif alow.startswith("weak"):
-            parts.append(f'Anchor: <span class="anc-weak">{esc(a)}</span>')
-        elif alow.startswith("mixed"):
-            parts.append(f'Anchor: <span class="anc-mixed">{esc(a)}</span>')
+def parse_range_parts(val) -> tuple[bool, float, float, float]:
+    """Return (is_range, low, high, avg) for numeric strings like '₹784–₹1,008'."""
+    nums = parse_numbers(val)
+    if not nums:
+        return (False, 0.0, 0.0, 0.0)
+    if len(nums) >= 2 and abs(nums[1] - nums[0]) > 1e-6:
+        lo, hi = min(nums[0], nums[1]), max(nums[0], nums[1])
+        return (True, lo, hi, (lo + hi) / 2.0)
+    return (False, nums[0], nums[0], nums[0])
+
+
+def format_inr(num: float, decimals: int = 0) -> str:
+    """Format a number with Indian grouping (e.g. 160000 -> 1,60,000)."""
+    sign = "-" if num < 0 else ""
+    n = abs(num)
+    if decimals > 0 and abs(n - round(n)) > 1e-6:
+        int_part, dec_part = f"{n:.{decimals}f}".split(".")
+        dec_str = f".{dec_part.rstrip('0')}" if dec_part.rstrip("0") else ""
+    else:
+        int_part = str(int(round(n)))
+        dec_str = ""
+    if len(int_part) <= 3:
+        grouped = int_part
+    else:
+        last3 = int_part[-3:]
+        rest = int_part[:-3]
+        chunks = []
+        while len(rest) > 2:
+            chunks.append(rest[-2:])
+            rest = rest[:-2]
+        if rest:
+            chunks.append(rest)
+        grouped = ",".join(reversed(chunks)) + "," + last3
+    return f"{sign}₹{grouped}{dec_str}"
+
+
+def format_profit_display(raw_profit) -> tuple[str, str, str]:
+    """Return (hero_text, range_caption, label) with midpoint highlighted for ranges."""
+    raw = str(raw_profit or "N/A").strip()
+    is_range, lo, hi, avg = parse_range_parts(raw)
+    if not is_range:
+        return (esc(raw), "", "EST. PROFIT")
+    cap = f"{format_inr(lo)}–{format_inr(hi)}"
+    return (f"~{format_inr(avg)}", cap, "AVG PROFIT")
+
+
+def format_gmp_display(raw_pct, raw_rs, trend_html: str) -> tuple[str, str]:
+    """Return (primary_html, caption_html) with midpoint highlighted for ranges."""
+    p_range, p_lo, p_hi, p_avg = parse_range_parts(raw_pct)
+    r_range, r_lo, r_hi, r_avg = parse_range_parts(raw_rs)
+    pct_str = f"{p_avg:+.1f}%" if p_range else esc(raw_pct)
+    if r_range:
+        rs_str = format_inr(r_avg, decimals=1)
+    else:
+        rs_str = esc(raw_rs)
+    cap_parts = []
+    if p_range:
+        cap_parts.append(f"{p_lo:.1f}–{p_hi:.1f}%")
+    if r_range:
+        lo_s = f"{r_lo:g}"
+        hi_s = f"{r_hi:g}"
+        cap_parts.append(f"₹{lo_s}–{hi_s}")
+    primary = f'GMP <strong class="tabular">{pct_str}</strong> ({rs_str}){trend_html}'
+    cap_html = f'<span class="range-cap">{" · ".join(cap_parts)}</span>' if cap_parts else ""
+    return (primary, cap_html)
+
+
+def format_est_listing(raw_est) -> str:
+    """Highlight midpoint when est_listing is a range."""
+    raw = str(raw_est or "").strip()
+    if not raw or raw.lower() == "n/a":
+        return ""
+    is_range, _, _, avg = parse_range_parts(raw)
+    if not is_range:
+        return esc(raw)
+    return f"~{format_inr(avg, decimals=1)}"
+
+
+def format_pe_with_industry(ipo: dict) -> str:
+    """Show P/E ONLY when industry_pe is also present; color cheaper green / richer amber."""
+    pe_raw = ipo.get("pe_ratio")
+    ind_raw = ipo.get("industry_pe")
+    if not pe_raw or not ind_raw:
+        return ""
+    pe_s = str(pe_raw).strip()
+    ind_s = str(ind_raw).strip()
+    if pe_s.lower() == "n/a" or ind_s.lower() == "n/a":
+        return ""
+    pe_nums = parse_numbers(pe_s)
+    ind_nums = parse_numbers(ind_s)
+    if not pe_nums or not ind_nums:
+        return ""
+    pe_val = sum(pe_nums) / len(pe_nums)
+    ind_val = sum(ind_nums) / len(ind_nums)
+    cls = "pe-good" if pe_val <= ind_val else "pe-rich"
+    pe_lbl = pe_s if pe_s.lower().startswith("p/e") else f"P/E {pe_s}"
+    ind_lbl = ind_s if ind_s.lower().startswith("ind") else f"ind {ind_s}"
+    return f'<span class="{cls}">{esc(pe_lbl)}</span> <span class="pe-ref">({esc(ind_lbl)})</span>'
+
+
+def has_live_sub_breakdown(sub_breakdown: str) -> bool:
+    """Return True if at least one of QIB/NII/Retail has a numeric value (not N/A)."""
+    s = str(sub_breakdown or "").strip()
+    if not s:
+        return False
+    return bool(re.search(r"(QIB|NII|Retail)\s+-?\d", s, flags=re.I))
+
+
+def format_sub_strip(sub_breakdown: str) -> str:
+    """Format compact dark sub strip with | dividers and Retail Allotment Odds."""
+    if not has_live_sub_breakdown(sub_breakdown):
+        return ""
+    parts = [p.strip() for p in str(sub_breakdown).split("·") if p.strip()]
+    formatted = []
+    for p in parts:
+        p = re.sub(r"^Retail\b", "Ret", p, flags=re.I)
+        m = re.match(r"^(QIB|NII|Ret)\s+(.*)$", p, flags=re.I)
+        if m:
+            lbl, val = m.group(1), m.group(2)
+            formatted.append(f'{esc(lbl)} <strong>{esc(val)}</strong>')
         else:
-            parts.append(f"Anchor: {esc(a)}")
-    return " · ".join(parts)
+            formatted.append(esc(p))
+    odds_txt = format_retail_odds(sub_breakdown)
+    odds_html = f'<span class="odds-tag">{esc(odds_txt)}</span>' if odds_txt else ""
+    sep = '<span class="sep">|</span>'
+    return f'<div class="sub-strip"><span>{sep.join(formatted)}</span>{odds_html}</div>'
+
+
+def format_anchor_html(raw_anchor) -> str:
+    """Colorize Anchor Summary text."""
+    a = str(raw_anchor or "").strip()
+    if not a or a.lower() == "n/a":
+        return ""
+    alow = a.lower()
+    if alow.startswith("strong"):
+        return f'Anchor: <span class="anc-strong">{esc(a)}</span>'
+    if alow.startswith("weak"):
+        return f'Anchor: <span class="anc-weak">{esc(a)}</span>'
+    if alow.startswith("mixed"):
+        return f'Anchor: <span class="anc-mixed">{esc(a)}</span>'
+    return f"Anchor: {esc(a)}"
+
+
+def format_short_cat(cat) -> str:
+    s = str(cat or "").strip()
+    return "Main" if s.lower() == "mainboard" else s
+
+
+def format_lot_short(raw_lot) -> str:
+    s = str(raw_lot or "").strip()
+    s = s.replace(" (Min 2 lots)", " × 2")
+    return s
 
 
 def sub_bar_width(sub_str: str) -> int:
@@ -209,7 +336,46 @@ def format_sources(raw) -> str:
     return "Chittorgarh, InvestorGain"
 
 
-def render_html(data: dict) -> str:
+CARDS_PER_PAGE = 4
+
+
+def chunk_items(items: list, size: int = CARDS_PER_PAGE) -> list[list]:
+    """Split a list into pages of at most `size` items."""
+    if not items:
+        return [[]]
+    return [items[i : i + size] for i in range(0, len(items), size)]
+
+
+def compute_canvas_height(shown: list) -> int:
+    """Compute crisp dynamic canvas height for a page of cards."""
+    if not shown:
+        return 240
+    total_cards_h = 0
+    for item in shown:
+        ch = 114
+        if parse_range_parts(item.get("est_profit"))[0]:
+            ch += 10
+        if has_live_sub_breakdown(item.get("sub_breakdown")):
+            ch += 22
+        has_q = bool(
+            (item.get("issue_size") and str(item.get("issue_size")).lower() != "n/a")
+            or (item.get("fresh_pct") not in (None, "") and str(item.get("fresh_pct")).lower() != "n/a")
+            or format_pe_with_industry(item)
+        )
+        has_meta = bool(item.get("close_date") or item.get("listing_date") or item.get("closing_today") or item.get("lot_note"))
+        if has_q:
+            ch += 16
+            if item.get("anchor_summary") or item.get("lot_note"):
+                ch += 16
+        elif has_meta or item.get("anchor_summary"):
+            ch += 16
+            if item.get("anchor_summary") and (item.get("close_date") or item.get("listing_date") or item.get("closing_today")):
+                ch += 16
+        total_cards_h += ch + 9
+    return 162 + total_cards_h
+
+
+def render_html(data: dict, page_enriched: list | None = None, page_idx: int = 1, total_pages: int = 1) -> str:
     """Render mobile-first 390px Dark Signal Board with APPLY/WATCH/SKIP verdicts."""
     mode = (data.get("mode") or "all").lower()
     is_closing = mode == "closing"
@@ -217,13 +383,14 @@ def render_html(data: dict) -> str:
     ipos = [i for i in raw_ipos if i.get("closing_today")] if is_closing else raw_ipos
     closing_n = sum(1 for i in raw_ipos if i.get("closing_today"))
 
-    enriched = [(i, compute_verdict(i, is_closing)) for i in ipos]
-    enriched.sort(key=lambda pair: pair[1]["rank"])
+    all_enriched = [(i, compute_verdict(i, is_closing)) for i in ipos]
+    all_enriched.sort(key=lambda pair: pair[1]["rank"])
     counts = {
-        "APPLY": sum(1 for _, v in enriched if v["key"] == "APPLY"),
-        "WATCH": sum(1 for _, v in enriched if v["key"] == "WATCH"),
-        "SKIP": sum(1 for _, v in enriched if v["key"] == "SKIP"),
+        "APPLY": sum(1 for _, v in all_enriched if v["key"] == "APPLY"),
+        "WATCH": sum(1 for _, v in all_enriched if v["key"] == "WATCH"),
+        "SKIP": sum(1 for _, v in all_enriched if v["key"] == "SKIP"),
     }
+    enriched = page_enriched if page_enriched is not None else all_enriched
 
     time_label = esc(data.get("time_label") or ("4:00 PM IST" if is_closing else "10:00 AM IST"))
     date_label = esc(data.get("date_label", ""))
@@ -231,6 +398,7 @@ def render_html(data: dict) -> str:
     title = data.get("title") or ("Pre-Close Decision" if is_closing else "Morning Watch")
     empty_msg = "No IPOs closing today." if is_closing else "No open IPOs today."
     footer_right = "Check UPI cutoff ~4:30 PM" if is_closing else "GMP unofficial"
+    page_tag = f' <span class="page-pill">PAGE {page_idx}/{total_pages}</span>' if total_pages > 1 else ""
 
     summary_html = f"""
   <div class="summary">
@@ -246,57 +414,109 @@ def render_html(data: dict) -> str:
         for i, v in enriched:
             bar_w = sub_bar_width(i.get("sub_total"))
             warn_html = f'<span class="warn-tag">{esc(v["warn"])}</span>' if v["warn"] else ""
+            today_html = (
+                '<span class="today-pill">TODAY</span>'
+                if (not is_closing and i.get("closing_today"))
+                else ""
+            )
             dim_cls = " card-dim" if v["dim"] else ""
 
-            if is_closing:
-                band = esc(i.get("band")) if i.get("band") else ""
-                est_l = esc(i.get("est_listing")) if i.get("est_listing") else ""
-                band_txt = f"{band} → {est_l}" if (band and est_l) else (band or est_l)
-                parts = [f'Min <strong>{esc(i.get("min_invest"))}</strong>']
-                if band_txt:
-                    parts.append(band_txt)
-                if i.get("listing_date"):
-                    parts.append(f'Lists {esc(i.get("listing_date"))}')
-                bd_html = ""
-                extra_html = ""
-                if v["key"] in ("APPLY", "WATCH") and i.get("sub_breakdown"):
-                    bd_txt = esc(i.get("sub_breakdown"))
-                    odds_txt = format_retail_odds(i.get("sub_breakdown"))
-                    if odds_txt:
-                        bd_txt = f'{bd_txt} · <span class="odds-tag">{esc(odds_txt)}</span>'
-                    bd_html = f'<div class="detail-sub">{bd_txt}</div>'
-                extra_txt = format_extra_line(i)
-                if extra_txt:
-                    extra_html = f'<div class="detail-extra">{extra_txt}</div>'
-                detail_html = f'<div class="detail"><div>{" · ".join(parts)}</div>{bd_html}{extra_html}</div>'
-            else:
-                close_txt = ""
-                if i.get("closing_today"):
-                    close_txt = ' · <span class="close-today">Today</span>'
-                elif i.get("close_date"):
-                    close_txt = f' · {esc(i.get("close_date"))}'
-                detail_html = f'<div class="detail-am">{esc(i.get("category") or "")} · Min <strong>{esc(i.get("min_invest"))}</strong>{close_txt}</div>'
+            # Shorten verbose morning reasons so badge row stays cleanly on 1 line
+            reason_txt = str(v["reason"]).replace("Strong early · 4 PM", "Strong · 4 PM").replace("Check at 4 PM", "Check · 4 PM")
 
+            # Average-first profit & GMP display (range shown as subtle caption)
+            hero_val, hero_cap, hero_lbl = format_profit_display(i.get("est_profit"))
+            hero_cap_html = f'<div class="hero-cap tabular">{hero_cap}</div>' if hero_cap else ""
             trend_html = format_trend(i.get("gmp_trend"))
+            gmp_primary, gmp_cap = format_gmp_display(i.get("gmp_pct"), i.get("gmp"), trend_html)
+
+            # Row 1: Category | Band -> Est. Listing (midpoint)  ||  Min Invest
+            sep = '<span class="sep">|</span>'
+            cat_short = format_short_cat(i.get("category"))
+            band = esc(i.get("band")) if i.get("band") else ""
+            est_l = format_est_listing(i.get("est_listing"))
+            band_txt = f"{band} → {est_l}" if (band and est_l) else (band or est_l)
+            r1_left_parts = [p for p in [esc(cat_short) if cat_short else "", f"<strong>{band_txt}</strong>" if band_txt else ""] if p]
+            r1_left = sep.join(r1_left_parts)
+            r1_right = f'Min <strong>{esc(i.get("min_invest"))}</strong>' if i.get("min_invest") else ""
+            row1_html = f'<div class="u-row"><span>{r1_left}</span><span class="r-val">{r1_right}</span></div>' if (r1_left or r1_right) else ""
+
+            # Sub strip (only when QIB/NII/Retail has live numbers)
+            sub_strip_html = format_sub_strip(i.get("sub_breakdown"))
+
+            # Row 2: Issue Size | Fresh % | P/E (only with Industry P/E)  ||  Close -> List
+            q_parts = []
+            if i.get("issue_size") and str(i.get("issue_size")).lower() != "n/a":
+                q_parts.append(esc(i.get("issue_size")))
+            if i.get("fresh_pct") not in (None, "") and str(i.get("fresh_pct")).lower() != "n/a":
+                fp = str(i.get("fresh_pct")).strip()
+                if not fp.endswith("%"):
+                    fp = f"{fp}%"
+                q_parts.append(f"Fresh {esc(fp)}")
+            pe_html = format_pe_with_industry(i)
+            if pe_html:
+                q_parts.append(pe_html)
+            anchor_html = format_anchor_html(i.get("anchor_summary"))
+            lot_txt = format_lot_short(i.get("lot_note"))
+
+            if i.get("closing_today"):
+                date_left = '<span class="close-today">Today</span>'
+            elif i.get("close_date"):
+                date_left = esc(i.get("close_date"))
+            else:
+                date_left = ""
+            list_right = esc(i.get("listing_date")) if i.get("listing_date") else ""
+            if date_left and list_right:
+                dates_txt = f"{date_left} → {list_right}"
+            elif list_right:
+                dates_txt = f"List {list_right}"
+            else:
+                dates_txt = date_left
+
+            # Place Anchor & Lot cleanly with balanced left/right alignment (no half-empty rows)
+            row3_html = ""
+            r2_left = sep.join(q_parts)
+            if r2_left:
+                if anchor_html or lot_txt:
+                    if len(q_parts) <= 2 and not lot_txt and anchor_html and len(str(i.get("anchor_summary", ""))) <= 16:
+                        q_parts.append(anchor_html)
+                        r2_left = sep.join(q_parts)
+                    else:
+                        row3_html = f'<div class="u-row"><span class="anc-cell">{anchor_html or "&nbsp;"}</span><span class="r-val lot-cell">{esc(lot_txt)}</span></div>'
+                row2_html = f'<div class="u-row"><span>{r2_left}</span><span class="r-val">{dates_txt}</span></div>'
+            else:
+                # No quality metrics yet: balance dates on left, lot_note on right
+                if anchor_html:
+                    row2_html = f'<div class="u-row"><span class="anc-cell">{anchor_html}</span><span class="r-val">{dates_txt}</span></div>' if dates_txt else f'<div class="u-row"><span class="anc-cell">{anchor_html}</span><span class="r-val lot-cell">{esc(lot_txt)}</span></div>'
+                    if dates_txt and lot_txt:
+                        row3_html = f'<div class="u-row"><span>{dates_txt}</span><span class="r-val lot-cell">{esc(lot_txt)}</span></div>'
+                        row2_html = f'<div class="u-row"><span class="anc-cell">{anchor_html}</span></div>'
+                else:
+                    row2_html = f'<div class="u-row"><span>{dates_txt}</span><span class="r-val lot-cell">{esc(lot_txt)}</span></div>' if (dates_txt or lot_txt) else ""
+
+            detail_html = f'<div class="detail-a3">{row1_html}{sub_strip_html}{row2_html}{row3_html}</div>' if (row1_html or sub_strip_html or row2_html or row3_html) else ""
+
             cards.append(
                 f"""
-        <div class="card{dim_cls}" style="border-color:{v['border']}; border-left: 5px solid {v['dot']};">
+        <div class="card{dim_cls}" style="border-color:{v['border']}; border-left: 4px solid {v['dot']};">
           <div class="top-row">
             <div class="left-col">
               <div class="name">{esc(i.get("name"))}</div>
               <div class="badge-row">
                 <span class="badge" style="color:{v['fg']}; background:{v['bg']};">{v['key']}</span>
-                <span class="reason">{esc(v['reason'])}</span>
+                <span class="reason">{esc(reason_txt)}</span>
                 {warn_html}
+                {today_html}
               </div>
             </div>
             <div class="right-col">
-              <div class="hero-profit tabular" style="color:{v['fg']};">{esc(i.get("est_profit"))}</div>
-              <div class="hero-lbl">EST. PROFIT</div>
+              <div class="hero-profit tabular" style="color:{v['fg']};">{hero_val}</div>
+              {hero_cap_html}
+              <div class="hero-lbl">{hero_lbl}</div>
             </div>
           </div>
           <div class="stat-row">
-            <span class="stat">GMP <strong class="tabular">{esc(i.get("gmp_pct"))}</strong> ({esc(i.get("gmp"))}){trend_html}</span>
+            <span class="stat">{gmp_primary}{gmp_cap}</span>
             <span class="stat">Sub <strong class="tabular">{esc(i.get("sub_total"))}</strong></span>
           </div>
           <div class="bar-track">
@@ -346,6 +566,21 @@ def render_html(data: dict) -> str:
     letter-spacing: -0.3px;
     color: #f8fafc;
     margin-top: 2px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }}
+  .page-pill {{
+    color: #e2e8f0;
+    background: #1e293b;
+    border: 1px solid #334155;
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    white-space: nowrap;
   }}
   .count-chip {{
     background: #1e293b;
@@ -379,14 +614,14 @@ def render_html(data: dict) -> str:
   .stack {{ display: flex; flex-direction: column; gap: 9px; }}
   .card {{
     background: #16202e;
-    border-radius: 14px;
+    border-radius: 13px;
     border: 1px solid #263549;
-    padding: 13px 14px;
+    padding: 11px 13px;
   }}
-  .card-dim {{ opacity: 0.58; }}
+  .card-dim {{ opacity: 0.62; }}
   .empty {{
     background: #16202e;
-    border-radius: 14px;
+    border-radius: 13px;
     border: 1px solid #263549;
     padding: 28px 16px;
     text-align: center;
@@ -396,91 +631,136 @@ def render_html(data: dict) -> str:
   .top-row {{
     display: flex;
     justify-content: space-between;
-    align-items: flex-start;
+    align-items: center;
     gap: 8px;
   }}
-  .left-col {{ min-width: 0; }}
+  .left-col {{ min-width: 0; flex: 1; }}
   .right-col {{ text-align: right; flex-shrink: 0; }}
   .name {{
-    font-size: 15.5px;
+    font-size: 14.5px;
     font-weight: 800;
     color: #f8fafc;
-    line-height: 1.2;
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }}
   .badge-row {{
     display: flex;
     align-items: center;
     gap: 5px;
-    flex-wrap: wrap;
-    margin-top: 5px;
+    flex-wrap: nowrap;
+    margin-top: 4px;
+    white-space: nowrap;
   }}
   .badge {{
-    font-size: 10.5px;
+    font-size: 9.5px;
     font-weight: 900;
-    letter-spacing: 0.4px;
-    padding: 2px 8px;
-    border-radius: 6px;
+    letter-spacing: 0.35px;
+    padding: 1.5px 6.5px;
+    border-radius: 5px;
+    flex-shrink: 0;
   }}
-  .reason {{ font-size: 11px; font-weight: 600; color: #cbd5e1; }}
+  .reason {{ font-size: 10.2px; font-weight: 600; color: #cbd5e1; }}
   .warn-tag {{
-    font-size: 10px;
+    font-size: 8.8px;
     font-weight: 700;
     color: #fbbf24;
     background: rgba(251,191,36,0.12);
-    padding: 1px 6px;
-    border-radius: 5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    flex-shrink: 0;
   }}
-  .hero-profit {{ font-size: 18px; font-weight: 900; line-height: 1.1; }}
-  .hero-lbl {{ font-size: 10px; font-weight: 600; color: #94a3b8; margin-top: 2px; }}
+  .today-pill {{
+    font-size: 8.5px;
+    font-weight: 800;
+    color: #fb7185;
+    background: rgba(244,63,94,0.16);
+    border: 1px solid rgba(244,63,94,0.35);
+    padding: 0.5px 5px;
+    border-radius: 4px;
+    letter-spacing: 0.3px;
+    flex-shrink: 0;
+  }}
+  .hero-profit {{ font-size: 17px; font-weight: 900; line-height: 1.08; }}
+  .hero-cap {{ font-size: 8.5px; font-weight: 600; color: #94a3b8; margin-top: 1px; line-height: 1.1; }}
+  .hero-lbl {{ font-size: 7.8px; font-weight: 700; color: #64748b; margin-top: 2px; letter-spacing: 0.35px; }}
   .stat-row {{
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-top: 10px;
-    font-size: 11.5px;
+    margin-top: 8px;
+    font-size: 10.6px;
+    white-space: nowrap;
   }}
-  .stat {{ color: #94a3b8; }}
+  .stat {{ color: #94a3b8; display: inline-flex; align-items: baseline; gap: 2px; }}
   .stat strong {{ color: #f8fafc; }}
+  .range-cap {{ font-size: 8.8px; color: #64748b; margin-left: 4px; font-weight: 500; }}
   .bar-track {{
-    height: 5px;
+    height: 4px;
     border-radius: 99px;
     background: #263549;
-    margin-top: 5px;
+    margin-top: 4px;
     overflow: hidden;
   }}
   .bar-fill {{
     height: 100%;
     border-radius: 99px;
   }}
-  .detail {{
-    margin-top: 8px;
-    padding-top: 7px;
-    border-top: 1px solid #263549;
-    font-size: 11px;
+  .detail-a3 {{
+    margin-top: 7px;
+    padding-top: 6px;
+    border-top: 1px solid #223044;
+    font-size: 9.4px;
     color: #94a3b8;
-    line-height: 1.4;
+    line-height: 1.38;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
   }}
-  .detail strong, .detail-am strong {{ color: #cbd5e1; }}
-  .detail-sub {{ color: #cbd5e1; margin-top: 2px; font-size: 10.5px; }}
+  .u-row {{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }}
+  .u-row strong {{ color: #e2e8f0; font-weight: 700; }}
+  .r-val {{ text-align: right; flex-shrink: 0; }}
+  .anc-cell {{ overflow: hidden; text-overflow: ellipsis; }}
+  .lot-cell {{ color: #64748b; font-size: 9px; }}
+  .sep {{ color: #334155; margin: 0 4px; }}
+  .sub-strip {{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #101925;
+    border-radius: 5px;
+    padding: 3px 7px;
+    font-size: 9.2px;
+    color: #cbd5e1;
+    white-space: nowrap;
+    margin: 1px 0;
+  }}
+  .sub-strip strong {{ color: #f8fafc; }}
   .odds-tag {{ color: #38bdf8; font-weight: 700; }}
-  .detail-extra {{ color: #94a3b8; margin-top: 3px; font-size: 10px; }}
+  .pe-ref {{ color: #64748b; font-weight: 500; }}
+  .pe-good {{ color: #34d399; font-weight: 700; }}
+  .pe-rich {{ color: #fbbf24; font-weight: 700; }}
   .anc-strong {{ color: #34d399; font-weight: 700; }}
   .anc-mixed {{ color: #fbbf24; font-weight: 700; }}
   .anc-weak {{ color: #fb7185; font-weight: 700; }}
   .trend-up {{ color: #34d399; font-weight: 800; }}
   .trend-dn {{ color: #fb7185; font-weight: 800; }}
   .trend-fl {{ color: #94a3b8; font-weight: 700; }}
-  .detail-am {{
-    margin-top: 6px;
-    font-size: 10.5px;
-    color: #94a3b8;
-  }}
-  .close-today {{ color: #fb7185; font-weight: 700; }}
+  .close-today {{ color: #fb7185; font-weight: 800; }}
   .ftr {{
     margin-top: 12px;
+    padding-bottom: 2px;
     display: flex;
     justify-content: space-between;
-    font-size: 10.5px;
+    align-items: center;
+    font-size: 10px;
     color: #64748b;
   }}
 </style>
@@ -489,7 +769,7 @@ def render_html(data: dict) -> str:
   <div class="hdr">
     <div>
       <div class="{kicker_cls}">{time_label} · {date_label}</div>
-      <div class="title">{esc(title)}</div>
+      <div class="title">{esc(title)}{page_tag}</div>
     </div>
     <div class="count-chip">
       <div class="cc-v tabular">{closing_n}</div>
@@ -524,6 +804,9 @@ def build_caption(data: dict) -> str:
             icon = "🟢" if v["key"] == "APPLY" else "🟡" if v["key"] == "WATCH" else "🔴"
             suffix = " · Closes TODAY" if (not is_closing and i.get("closing_today")) else ""
             lines.append(f"{icon} [{v['key']}] {i['name']} — GMP {i['gmp']} ({i['gmp_pct']}) · Sub {i['sub_total']}{suffix}")
+    site_url = os.environ.get("IPO_SITE_URL", "").strip()
+    if site_url:
+        lines.extend(["", f"🌐 Full dashboard: {site_url}"])
     return "\n".join(lines)[:1000]
 
 
@@ -559,32 +842,242 @@ def send_telegram_photo(png_path: str, caption: str):
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("json_file")
-    ap.add_argument("--out")
-    ap.add_argument("--no-send", action="store_true")
-    args = ap.parse_args()
+def render_listings_html(data: dict) -> str:
+    """Render mobile-first 390px Option D (3-Tile Metric Grid) for IPOs listing today (10 AM only)."""
+    listings = data.get("listings_today") or []
+    time_label = esc(data.get("time_label") or "10:00 AM IST")
+    date_label = esc(data.get("date_label", ""))
+    sources_txt = esc(format_sources(data.get("sources")))
 
-    data = json.loads(Path(args.json_file).read_text(encoding="utf-8"))
-    out_path = Path(args.out or Path(args.json_file).with_suffix(".png")).resolve()
-    out_path.parent.mkdir(parents=True, exist_ok=True)
+    cards = []
+    for item in listings:
+        p_range, p_lo, p_hi, p_avg = parse_range_parts(item.get("gmp_pct"))
+        r_range, r_lo, r_hi, r_avg = parse_range_parts(item.get("gmp"))
+        if p_avg >= 10.0:
+            fg, border_top = "#34d399", "#10b981"
+        elif p_avg >= 0.0:
+            fg, border_top = "#facc15", "#eab308"
+        else:
+            fg, border_top = "#fb7185", "#f43f5e"
 
-    mode = (data.get("mode") or "all").lower()
-    raw_ipos = data.get("ipos", [])
-    shown = [i for i in raw_ipos if i.get("closing_today")] if mode == "closing" else raw_ipos
-    width = 390
-    if mode == "closing":
-        extra_rows = sum(1 for i in shown if format_extra_line(i))
-        height = 156 + max(1, len(shown)) * 170 + extra_rows * 18
-    else:
-        height = 152 + max(1, len(shown)) * 150
+        cat_short = format_short_cat(item.get("category"))
+        sub_raw = str(item.get("sub_total") or "").strip()
+        tag_parts = [p for p in [cat_short, sub_raw if sub_raw and sub_raw.lower() != "n/a" else ""] if p]
+        tag_txt = " · ".join(tag_parts)
 
-    chrome = find_chrome()
+        # Tile 1: Issue -> Est. Listing
+        issue_raw = str(item.get("issue_price") or "N/A").strip()
+        est_raw = str(item.get("est_listing") or "").strip()
+        est_is_range, est_lo, est_hi, est_avg = parse_range_parts(est_raw)
+        if est_raw and est_raw.lower() != "n/a":
+            est_disp = f"~{format_inr(est_avg, decimals=1)}" if est_is_range else esc(est_raw)
+            tile1_val = f"{esc(issue_raw)}→{est_disp}"
+            tile1_sub = f"{format_inr(est_lo)}–{format_inr(est_hi)}" if est_is_range else esc(str(item.get("exchange") or "").strip() or "—")
+        else:
+            tile1_val = esc(issue_raw)
+            tile1_sub = esc(str(item.get("exchange") or "").strip() or "—")
+
+        # Tile 2: GMP % + ₹/sh
+        gmp_pct_raw = str(item.get("gmp_pct") or "N/A").strip()
+        gmp_rs_raw = str(item.get("gmp") or "").strip()
+        gmp_pct_disp = f"{p_avg:+.1f}%" if p_range else esc(gmp_pct_raw)
+        if r_range:
+            tile2_sub = f"₹{r_lo:g}–₹{r_hi:g}/sh"
+        elif gmp_rs_raw and gmp_rs_raw.lower() != "n/a":
+            sign = "+" if (not gmp_rs_raw.startswith(("-", "+")) and r_avg > 0) else ""
+            tile2_sub = f"{sign}{esc(gmp_rs_raw)}/sh"
+        else:
+            tile2_sub = "—"
+
+        # Tile 3: Est. Profit / Lot
+        profit_val, profit_cap, _ = format_profit_display(item.get("est_profit"))
+        profit_lbl = "AVG PROFIT" if profit_cap else ("EST. LOSS" if p_avg < 0 else "EST. PROFIT")
+        lot_raw = str(item.get("lot_size") or "").strip()
+        if lot_raw and lot_raw.lower() != "n/a":
+            tile3_sub = esc(lot_raw if "/lot" in lot_raw.lower() else f"{lot_raw}/lot")
+        else:
+            tile3_sub = esc(profit_cap) if profit_cap else "—"
+
+        cards.append(
+            f"""
+    <div class="card" style="border-top: 3px solid {border_top};">
+      <div class="top">
+        <div class="nm">{esc(item.get("name"))}</div>
+        {f'<div class="tag">{esc(tag_txt)}</div>' if tag_txt else ''}
+      </div>
+      <div class="grid">
+        <div class="tile"><div class="tl">Issue → Est.</div><div class="tv tabular">{tile1_val}</div><div class="ts tabular">{tile1_sub}</div></div>
+        <div class="tile"><div class="tl">GMP</div><div class="tv tabular" style="color:{fg};">{gmp_pct_disp}</div><div class="ts tabular">{tile2_sub}</div></div>
+        <div class="tile"><div class="tl">{profit_lbl}</div><div class="tv tabular" style="color:{fg};">{profit_val}</div><div class="ts tabular">{tile3_sub}</div></div>
+      </div>
+    </div>
+        """
+        )
+
+    return f"""<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  body {{
+    width: 390px;
+    background: #0b121c;
+    padding: 16px 14px 18px;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", sans-serif;
+    color: #f8fafc;
+    -webkit-font-smoothing: antialiased;
+  }}
+  .tabular {{ font-variant-numeric: tabular-nums; }}
+  .hdr {{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 11px;
+    border-bottom: 1px solid #1f2d40;
+    margin-bottom: 12px;
+    gap: 10px;
+  }}
+  .kicker {{
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: #34d399;
+  }}
+  .title {{
+    font-size: 20px;
+    font-weight: 900;
+    letter-spacing: -0.3px;
+    color: #f8fafc;
+    margin-top: 2px;
+  }}
+  .count-chip {{
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    padding: 6px 11px;
+    text-align: center;
+    flex-shrink: 0;
+  }}
+  .cc-v {{ font-size: 18px; font-weight: 900; line-height: 1; color: #34d399; }}
+  .cc-l {{ font-size: 9px; font-weight: 700; letter-spacing: 0.4px; color: #94a3b8; margin-top: 2px; }}
+  .stack {{ display: flex; flex-direction: column; gap: 10px; }}
+  .card {{
+    background: #16202e;
+    border-radius: 13px;
+    border: 1px solid #263549;
+    padding: 11px 12px;
+  }}
+  .top {{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 9px;
+  }}
+  .nm {{
+    font-size: 14px;
+    font-weight: 800;
+    color: #f8fafc;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }}
+  .tag {{
+    font-size: 9px;
+    font-weight: 700;
+    color: #94a3b8;
+    background: #223044;
+    padding: 2px 7px;
+    border-radius: 99px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }}
+  .grid {{
+    display: grid;
+    grid-template-columns: 1.25fr 0.85fr 1fr;
+    gap: 6px;
+  }}
+  .tile {{
+    background: #101925;
+    border: 1px solid #1f2d40;
+    border-radius: 9px;
+    padding: 7px 8px;
+  }}
+  .tl {{
+    font-size: 7.5px;
+    font-weight: 700;
+    color: #64748b;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+  }}
+  .tv {{
+    font-size: 12.6px;
+    font-weight: 900;
+    color: #f8fafc;
+    margin-top: 2px;
+    white-space: nowrap;
+  }}
+  .ts {{
+    font-size: 8.3px;
+    color: #64748b;
+    margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }}
+  .ftr {{
+    margin-top: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 10px;
+    color: #64748b;
+  }}
+</style>
+</head>
+<body>
+  <div class="hdr">
+    <div>
+      <div class="kicker">{time_label} · {date_label}</div>
+      <div class="title">Listing Today</div>
+    </div>
+    <div class="count-chip">
+      <div class="cc-v tabular">{len(listings)}</div>
+      <div class="cc-l">LISTING</div>
+    </div>
+  </div>
+  <div class="stack">{''.join(cards)}</div>
+  <div class="ftr">
+    <span>{sources_txt}</span>
+    <span>Lists ~10:00 AM · GMP unofficial</span>
+  </div>
+</body>
+</html>
+"""
+
+
+def build_listings_caption(data: dict) -> str:
+    listings = data.get("listings_today") or []
+    lines = [f"🔔 IPOs Listing Today · {data.get('date_label', '')} ({len(listings)})"]
+    if listings:
+        lines.append("")
+        for item in listings:
+            gmp_p = item.get("gmp_pct") or "N/A"
+            est_l = item.get("est_listing") or "N/A"
+            issue = item.get("issue_price") or "N/A"
+            lines.append(f"• {item.get('name')} ({item.get('category', '')}) — Issue {issue} · Est {est_l} ({gmp_p})")
+    site_url = os.environ.get("IPO_SITE_URL", "").strip()
+    if site_url:
+        lines.extend(["", f"🌐 Full dashboard: {site_url}"])
+    return "\n".join(lines)[:1000]
+
+
+def _screenshot_html(chrome: str, html_str: str, out_path: Path, width: int, height: int):
     with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False, encoding="utf-8") as tf:
-        tf.write(render_html(data))
+        tf.write(html_str)
         html_path = tf.name
-
     try:
         subprocess.run(
             [
@@ -605,11 +1098,98 @@ def main():
         if os.path.exists(html_path):
             os.remove(html_path)
 
-    print(f"Rendered: {out_path}")
-    if not args.no_send:
-        caption = build_caption(data)
-        send_telegram_photo(str(out_path), caption)
-        print("Telegram sendPhoto: OK")
+
+def send_telegram_album(png_paths: list[str], caption: str):
+    """Send 2+ PNG pages as a single swipeable Telegram media group album."""
+    env_path = os.environ.get("TELEGRAM_NOTIFY_ENV", os.path.expanduser("~/.config/telegram-notify.env"))
+    env = load_env(env_path)
+    token = env["TELEGRAM_BOT_TOKEN"]
+    chat_id = env["TELEGRAM_CHAT_ID"]
+    media = []
+    files_args = []
+    for idx, p in enumerate(png_paths):
+        attach_name = f"page{idx + 1}"
+        item = {"type": "photo", "media": f"attach://{attach_name}"}
+        if idx == 0 and caption:
+            item["caption"] = caption
+        media.append(item)
+        files_args.extend(["-F", f"{attach_name}=@{p}"])
+    cmd = [
+        "/usr/bin/curl",
+        "-fsS",
+        "--max-time", "30",
+        "--retry", "3",
+        "--retry-delay", "5",
+        "-X", "POST",
+        f"https://api.telegram.org/bot{token}/sendMediaGroup",
+        "-F", f"chat_id={chat_id}",
+        "-F", f"media={json.dumps(media)}",
+        *files_args,
+    ]
+    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("json_file")
+    ap.add_argument("--out")
+    ap.add_argument("--no-send", action="store_true")
+    args = ap.parse_args()
+
+    data = json.loads(Path(args.json_file).read_text(encoding="utf-8"))
+    out_path = Path(args.out or Path(args.json_file).with_suffix(".png")).resolve()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    mode = (data.get("mode") or "all").lower()
+    is_closing = mode == "closing"
+    raw_ipos = data.get("ipos", [])
+    shown = [i for i in raw_ipos if i.get("closing_today")] if is_closing else raw_ipos
+    listings_today = (data.get("listings_today") or []) if not is_closing else []
+    width = 390
+    chrome = find_chrome()
+
+    # Render & send main Open/Closing dashboard (max 4 IPOs per page, album if 2+ pages)
+    if shown or not listings_today:
+        all_enriched = sorted(((i, compute_verdict(i, is_closing)) for i in shown), key=lambda p: p[1]["rank"])
+        pages = chunk_items(all_enriched, CARDS_PER_PAGE)
+        total_pages = len(pages)
+        page_paths = []
+        for idx, page_pairs in enumerate(pages, start=1):
+            page_out = out_path if total_pages == 1 else out_path.with_name(f"{out_path.stem}-p{idx}{out_path.suffix}")
+            page_items = [pair[0] for pair in page_pairs]
+            height = compute_canvas_height(page_items)
+            html_str = render_html(data, page_enriched=page_pairs, page_idx=idx, total_pages=total_pages)
+            _screenshot_html(chrome, html_str, page_out, width, height)
+            page_paths.append(str(page_out))
+            print(f"Rendered: {page_out}")
+
+        if not args.no_send:
+            caption = build_caption(data)
+            if len(page_paths) == 1:
+                send_telegram_photo(page_paths[0], caption)
+                print("Telegram sendPhoto: OK")
+            else:
+                send_telegram_album(page_paths, caption)
+                print(f"Telegram sendMediaGroup ({len(page_paths)} pages): OK")
+
+    # Render & send separate Listing Today PNG (10:00 AM Morning Watch only)
+    if listings_today:
+        list_out = out_path.with_name(f"{out_path.stem}-listings{out_path.suffix}")
+        list_h = 122 + len(listings_today) * 116
+        _screenshot_html(chrome, render_listings_html(data), list_out, width, list_h)
+        print(f"Rendered: {list_out}")
+        if not args.no_send:
+            send_telegram_photo(str(list_out), build_listings_caption(data))
+            print("Telegram sendPhoto (listings): OK")
+
+    # Keep static website index in sync with latest reports/*.json
+    repo_root = Path(__file__).resolve().parent
+    reports_dir = repo_root / "reports"
+    if reports_dir.is_dir():
+        import build_site
+        site_data_path = repo_root / "site" / "data.json"
+        index = build_site.write_site_data(reports_dir, site_data_path)
+        print(f"Updated site data: {site_data_path} ({len(index['snapshots'])} snapshots)")
 
 
 if __name__ == "__main__":

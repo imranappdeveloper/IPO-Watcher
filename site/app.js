@@ -1,0 +1,514 @@
+(() => {
+  const state = {
+    data: null,
+    tab: "snapshot",
+    selectedDate: null,
+    selectedSlot: null,
+    filters: {
+      category: "all",
+      verdict: "all",
+      status: "all",
+      search: "",
+    },
+    sort: "verdict",
+    historyFilter: {
+      category: "all",
+      search: "",
+    },
+  };
+
+  const els = {
+    tabSnapshot: document.getElementById("tab-snapshot"),
+    tabHistory: document.getElementById("tab-history"),
+    panelSnapshot: document.getElementById("panel-snapshot"),
+    panelHistory: document.getElementById("panel-history"),
+    dateSelect: document.getElementById("date-select"),
+    slotAm: document.getElementById("slot-am"),
+    slotPm: document.getElementById("slot-pm"),
+    searchInput: document.getElementById("search-input"),
+    sortSelect: document.getElementById("sort-select"),
+    summaryBar: document.getElementById("summary-bar"),
+    listHeading: document.getElementById("list-heading"),
+    ipoList: document.getElementById("ipo-list"),
+    toggleAllBtn: document.getElementById("toggle-all-btn"),
+    listingsSection: document.getElementById("listings-section"),
+    listingsCount: document.getElementById("listings-count"),
+    listingsList: document.getElementById("listings-list"),
+    historySearch: document.getElementById("history-search"),
+    historySummary: document.getElementById("history-summary"),
+    historyList: document.getElementById("history-list"),
+    historyToggleAll: document.getElementById("history-toggle-all"),
+    footerSources: document.getElementById("footer-sources"),
+    footerUpdated: document.getElementById("footer-updated"),
+  };
+
+  function esc(val) {
+    return String(val ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function gmpClass(num) {
+    if (num > 0) return "pos";
+    if (num < 0) return "neg";
+    return "";
+  }
+
+  function getDatesMap() {
+    const map = new Map();
+    for (const snap of state.data?.snapshots || []) {
+      if (!map.has(snap.date)) {
+        map.set(snap.date, { date: snap.date, label: snap.date_label, slots: {} });
+      }
+      map.get(snap.date).slots[snap.slot] = snap;
+    }
+    return map;
+  }
+
+  function getCurrentSnapshot() {
+    const map = getDatesMap();
+    const day = map.get(state.selectedDate);
+    if (!day) return null;
+    return day.slots[state.selectedSlot] || day.slots.pm || day.slots.am || null;
+  }
+
+  function setTab(tab) {
+    state.tab = tab;
+    const isSnap = tab === "snapshot";
+    els.tabSnapshot.classList.toggle("active", isSnap);
+    els.tabSnapshot.setAttribute("aria-selected", String(isSnap));
+    els.tabHistory.classList.toggle("active", !isSnap);
+    els.tabHistory.setAttribute("aria-selected", String(!isSnap));
+    els.panelSnapshot.hidden = !isSnap;
+    els.panelHistory.hidden = isSnap;
+    if (!isSnap) renderHistory();
+  }
+
+  function renderDateControls() {
+    const map = getDatesMap();
+    const dates = [...map.keys()];
+    els.dateSelect.innerHTML = dates
+      .map((d) => `<option value="${esc(d)}">${esc(map.get(d).label)}</option>`)
+      .join("");
+    if (state.selectedDate && map.has(state.selectedDate)) {
+      els.dateSelect.value = state.selectedDate;
+    }
+    const day = map.get(state.selectedDate);
+    const hasAm = Boolean(day?.slots.am);
+    const hasPm = Boolean(day?.slots.pm);
+    els.slotAm.disabled = !hasAm;
+    els.slotPm.disabled = !hasPm;
+    els.slotAm.classList.toggle("active", state.selectedSlot === "am");
+    els.slotPm.classList.toggle("active", state.selectedSlot === "pm");
+  }
+
+  function filterAndSortIpos(ipos) {
+    const q = state.filters.search.trim().toLowerCase();
+    const filtered = ipos.filter((ipo) => {
+      if (state.filters.category === "mainboard" && ipo.is_sme) return false;
+      if (state.filters.category === "sme" && !ipo.is_sme) return false;
+      if (state.filters.verdict !== "all" && ipo.verdict !== state.filters.verdict) return false;
+      if (state.filters.status === "closing" && !ipo.closing_today) return false;
+      if (state.filters.status === "listing") return false;
+      if (q && !String(ipo.name || "").toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    filtered.sort((a, b) => {
+      switch (state.sort) {
+        case "gmp_desc":
+          return b.gmp_pct_num - a.gmp_pct_num;
+        case "sub_desc":
+          return b.sub_total_num - a.sub_total_num;
+        case "min_asc":
+          return (a.min_invest_num || Infinity) - (b.min_invest_num || Infinity);
+        case "close_asc":
+          return String(a.close_date || "").localeCompare(String(b.close_date || ""));
+        default:
+          return a.verdict_rank - b.verdict_rank || b.gmp_pct_num - a.gmp_pct_num;
+      }
+    });
+    return filtered;
+  }
+
+  function renderIpoCard(ipo) {
+    const peHtml = ipo.pe && ipo.industry_pe
+      ? `<div class="detail-cell"><div class="dl">P/E vs Industry</div><div class="dv tabular">${esc(ipo.pe)}</div><div class="ds">Sector: ${esc(ipo.industry_pe)}</div></div>`
+      : "";
+    const anchorHtml = ipo.anchor
+      ? `<div class="detail-cell"><div class="dl">Anchor Book</div><div class="dv">${esc(ipo.anchor)}</div></div>`
+      : "";
+    const warnHtml = ipo.verdict_warn
+      ? `<span class="warn">⚠ ${esc(ipo.verdict_warn)}</span>`
+      : "";
+    const oddsHtml = ipo.retail_odds
+      ? `<div class="ds">${esc(ipo.retail_odds)}</div>`
+      : "";
+
+    return `
+      <details class="ipo-card" data-verdict="${esc(ipo.verdict)}">
+        <summary>
+          <div>
+            <div class="ipo-name">${esc(ipo.name)}</div>
+            <div class="ipo-sub">
+              <span class="tag">${esc(ipo.category)}</span>
+              ${ipo.closing_today ? `<span class="tag closing">Closing Today</span>` : ""}
+              <span>Closes ${esc(ipo.close_date || "TBA")}</span>
+            </div>
+          </div>
+          <span class="badge ${esc(ipo.verdict)}">${esc(ipo.verdict)}</span>
+          <div class="metric">
+            <div class="m-label">GMP</div>
+            <div class="m-val tabular ${gmpClass(ipo.gmp_pct_num)}">${esc(ipo.gmp_pct || "N/A")}</div>
+          </div>
+          <div class="metric hide-xs">
+            <div class="m-label">Sub</div>
+            <div class="m-val tabular">${esc(ipo.sub_total || "N/A")}</div>
+          </div>
+          <div class="metric hide-xs">
+            <div class="m-label">Min Invest</div>
+            <div class="m-val tabular">${esc(ipo.min_invest || "N/A")}</div>
+          </div>
+          <span class="chevron" aria-hidden="true">▾</span>
+        </summary>
+        <div class="card-body">
+          <div class="reason-box">
+            <strong>${esc(ipo.verdict)}:</strong> ${esc(ipo.verdict_reason || "—")}
+            ${warnHtml}
+          </div>
+          <div class="detail-grid">
+            <div class="detail-cell">
+              <div class="dl">Price Band</div>
+              <div class="dv tabular">${esc(ipo.band || "N/A")}</div>
+              <div class="ds">${esc(ipo.lot_note || "")}</div>
+            </div>
+            <div class="detail-cell">
+              <div class="dl">GMP / Est. Listing</div>
+              <div class="dv tabular ${gmpClass(ipo.gmp_pct_num)}">${esc(ipo.gmp || "N/A")} (${esc(ipo.gmp_pct || "N/A")})</div>
+              <div class="ds">Est. listing: ${esc(ipo.est_listing || "N/A")}</div>
+            </div>
+            <div class="detail-cell">
+              <div class="dl">Min Invest / Profit</div>
+              <div class="dv tabular">${esc(ipo.min_invest || "N/A")}</div>
+              <div class="ds">Est. profit: ${esc(ipo.est_profit || "N/A")}</div>
+            </div>
+            <div class="detail-cell">
+              <div class="dl">Subscription</div>
+              <div class="dv tabular">${esc(ipo.sub_total || "N/A")}</div>
+              <div class="ds">${esc(ipo.sub_breakdown || "N/A")}</div>
+              ${oddsHtml}
+            </div>
+            <div class="detail-cell">
+              <div class="dl">Listing Date</div>
+              <div class="dv tabular">${esc(ipo.listing_date || "TBA")}</div>
+              <div class="ds">Close: ${esc(ipo.close_date || "TBA")}</div>
+            </div>
+            ${anchorHtml}
+            ${peHtml}
+          </div>
+          <div class="card-actions">
+            <button type="button" class="ghost-btn view-history-btn" data-name="${esc(ipo.name)}">View cross-day trend →</button>
+          </div>
+        </div>
+      </details>
+    `;
+  }
+
+  function renderSnapshot() {
+    renderDateControls();
+    const snap = getCurrentSnapshot();
+    if (!snap) {
+      els.summaryBar.innerHTML = "";
+      els.ipoList.innerHTML = `<div class="empty-state">No snapshot data found yet. Run <code>python3 build_site.py</code>.</div>`;
+      els.listingsSection.hidden = true;
+      return;
+    }
+
+    const c = snap.counts;
+    els.summaryBar.innerHTML = `
+      <span class="stat-pill"><strong>${c.total}</strong> Total</span>
+      <span class="stat-pill apply"><strong>${c.apply}</strong> APPLY</span>
+      <span class="stat-pill watch"><strong>${c.watch}</strong> WATCH</span>
+      <span class="stat-pill skip"><strong>${c.skip}</strong> SKIP</span>
+      <span class="stat-pill"><strong>${c.closing_today}</strong> Closing Today</span>
+      ${c.listings_today ? `<span class="stat-pill"><strong>${c.listings_today}</strong> Listing Today</span>` : ""}
+    `;
+
+    els.listHeading.textContent = `${snap.date_label} · ${snap.time_label}`;
+    els.footerSources.textContent = snap.sources ? `Sources: ${snap.sources}` : "Sources: —";
+
+    const showOnlyListings = state.filters.status === "listing";
+    const shownIpos = showOnlyListings ? [] : filterAndSortIpos(snap.ipos);
+
+    if (showOnlyListings) {
+      els.ipoList.innerHTML = `<div class="empty-state">Showing <strong>Listing Today</strong> below.</div>`;
+    } else if (!shownIpos.length) {
+      els.ipoList.innerHTML = `<div class="empty-state">No IPOs match these filters. Try clearing search or filter chips.</div>`;
+    } else {
+      els.ipoList.innerHTML = shownIpos.map(renderIpoCard).join("");
+    }
+    syncToggleBtn(els.ipoList, els.toggleAllBtn);
+
+    const q = state.filters.search.trim().toLowerCase();
+    const listings = (snap.listings_today || []).filter((item) => {
+      const isSme = String(item.category || "").toLowerCase().includes("sme");
+      if (state.filters.category === "mainboard" && isSme) return false;
+      if (state.filters.category === "sme" && !isSme) return false;
+      if (q && !String(item.name || "").toLowerCase().includes(q)) return false;
+      return state.filters.status === "all" || state.filters.status === "listing";
+    });
+
+    if (listings.length) {
+      els.listingsSection.hidden = false;
+      els.listingsCount.textContent = `${listings.length} listing`;
+      els.listingsList.innerHTML = listings
+        .map((item) => `
+          <div class="listing-card">
+            <div>
+              <div class="ipo-name">${esc(item.name)}</div>
+              <div class="ipo-sub">
+                <span class="tag">${esc(item.category || "")}</span>
+                <span>${esc(item.exchange || "")}</span>
+              </div>
+            </div>
+            <div class="listing-metrics">
+              <div class="metric">
+                <div class="m-label">Issue</div>
+                <div class="m-val tabular">${esc(item.issue_price || "N/A")}</div>
+              </div>
+              <div class="metric">
+                <div class="m-label">Est. List</div>
+                <div class="m-val tabular">${esc(item.est_listing || "N/A")}</div>
+              </div>
+              <div class="metric">
+                <div class="m-label">GMP</div>
+                <div class="m-val tabular pos">${esc(item.gmp_pct || "N/A")}</div>
+              </div>
+            </div>
+          </div>
+        `)
+        .join("");
+    } else {
+      els.listingsSection.hidden = true;
+    }
+  }
+
+  function renderSparkline(points) {
+    if (points.length < 2) return "";
+    const vals = points.map((p) => p.gmp_pct_num);
+    const min = Math.min(...vals);
+    const max = Math.max(...vals);
+    const range = max - min || 1;
+    const coords = vals.map((v, i) => {
+      const x = (i / (vals.length - 1)) * 82 + 2;
+      const y = 22 - ((v - min) / range) * 18;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    });
+    const color = vals[vals.length - 1] >= vals[0] ? "#34d399" : "#f87171";
+    return `<svg class="sparkline" viewBox="0 0 86 26" aria-hidden="true"><polyline fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${coords.join(" ")}" /></svg>`;
+  }
+
+  function renderHistory() {
+    const q = state.historyFilter.search.trim().toLowerCase();
+    const list = (state.data?.history || []).filter((item) => {
+      if (state.historyFilter.category === "mainboard" && item.is_sme) return false;
+      if (state.historyFilter.category === "sme" && !item.is_sme) return false;
+      if (q && !String(item.name || "").toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    els.historySummary.innerHTML = `
+      <span class="stat-pill"><strong>${list.length}</strong> Tracked IPOs</span>
+      <span class="stat-pill"><strong>${state.data?.snapshots?.length || 0}</strong> Snapshots</span>
+    `;
+
+    if (!list.length) {
+      els.historyList.innerHTML = `<div class="empty-state">No historical IPOs match this filter.</div>`;
+      return;
+    }
+
+    els.historyList.innerHTML = list
+      .map((item) => {
+        const deltaStr = item.points.length > 1
+          ? `${item.gmp_delta >= 0 ? "+" : ""}${item.gmp_delta.toFixed(1)}%`
+          : "1 run";
+        const rows = item.points
+          .map((p) => `
+            <tr>
+              <td class="tabular">${esc(p.date_label)} · ${esc(p.slot.toUpperCase())}</td>
+              <td><span class="badge ${esc(p.verdict)}">${esc(p.verdict)}</span></td>
+              <td class="tabular ${gmpClass(p.gmp_pct_num)}">${esc(p.gmp)} (${esc(p.gmp_pct)})</td>
+              <td class="tabular">${esc(p.sub_total)}</td>
+              <td>${esc(p.sub_breakdown || "—")}</td>
+            </tr>
+          `)
+          .join("");
+        return `
+          <details class="ipo-card" data-verdict="${esc(item.latest_verdict)}" data-ipo-key="${esc(item.key)}">
+            <summary>
+              <div>
+                <div class="ipo-name">${esc(item.name)}</div>
+                <div class="ipo-sub">
+                  <span class="tag">${esc(item.category)}</span>
+                  <span>${item.points.length} snapshot${item.points.length > 1 ? "s" : ""}</span>
+                  <span>Last: ${esc(item.latest_date)}</span>
+                </div>
+              </div>
+              <span class="badge ${esc(item.latest_verdict)}">${esc(item.latest_verdict)}</span>
+              <div class="metric">
+                <div class="m-label">Latest GMP</div>
+                <div class="m-val tabular ${gmpClass(item.latest_gmp_pct_num)}">${esc(item.latest_gmp_pct)}</div>
+              </div>
+              <div class="metric hide-xs">
+                <div class="m-label">Trend</div>
+                <div class="m-val tabular ${item.points.length > 1 ? gmpClass(item.gmp_delta) : ""}">${esc(deltaStr)}</div>
+              </div>
+              <div class="hide-xs">${renderSparkline(item.points)}</div>
+              <span class="chevron" aria-hidden="true">▾</span>
+            </summary>
+            <div class="card-body">
+              <div class="history-table-wrap">
+                <table class="history-table">
+                  <thead>
+                    <tr>
+                      <th>Snapshot</th>
+                      <th>Verdict</th>
+                      <th>GMP</th>
+                      <th>Sub Total</th>
+                      <th>Breakdown</th>
+                    </tr>
+                  </thead>
+                  <tbody>${rows}</tbody>
+                </table>
+              </div>
+            </div>
+          </details>
+        `;
+      })
+      .join("");
+    syncToggleBtn(els.historyList, els.historyToggleAll);
+  }
+
+  function syncToggleBtn(container, btn) {
+    const items = [...container.querySelectorAll("details.ipo-card")];
+    const allOpen = items.length > 0 && items.every((d) => d.open);
+    btn.setAttribute("aria-expanded", String(allOpen));
+    btn.textContent = allOpen ? "Collapse all" : "Expand all";
+    btn.disabled = items.length === 0;
+  }
+
+  function bindEvents() {
+    els.tabSnapshot.addEventListener("click", () => setTab("snapshot"));
+    els.tabHistory.addEventListener("click", () => setTab("history"));
+
+    els.dateSelect.addEventListener("change", () => {
+      state.selectedDate = els.dateSelect.value;
+      const day = getDatesMap().get(state.selectedDate);
+      if (day && !day.slots[state.selectedSlot]) {
+        state.selectedSlot = day.slots.pm ? "pm" : "am";
+      }
+      renderSnapshot();
+    });
+
+    [els.slotAm, els.slotPm].forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (btn.disabled) return;
+        state.selectedSlot = btn.dataset.slot;
+        renderSnapshot();
+      });
+    });
+
+    els.searchInput.addEventListener("input", () => {
+      state.filters.search = els.searchInput.value;
+      renderSnapshot();
+    });
+
+    els.sortSelect.addEventListener("change", () => {
+      state.sort = els.sortSelect.value;
+      renderSnapshot();
+    });
+
+    document.querySelectorAll(".chip-group[data-filter]").forEach((group) => {
+      const key = group.dataset.filter;
+      group.addEventListener("click", (e) => {
+        const btn = e.target.closest(".chip");
+        if (!btn) return;
+        group.querySelectorAll(".chip").forEach((c) => c.classList.remove("active"));
+        btn.classList.add("active");
+        state.filters[key] = btn.dataset.value;
+        renderSnapshot();
+      });
+    });
+
+    document.querySelectorAll(".chip-group[data-history-filter]").forEach((group) => {
+      const key = group.dataset.historyFilter;
+      group.addEventListener("click", (e) => {
+        const btn = e.target.closest(".chip");
+        if (!btn) return;
+        group.querySelectorAll(".chip").forEach((c) => c.classList.remove("active"));
+        btn.classList.add("active");
+        state.historyFilter[key] = btn.dataset.value;
+        renderHistory();
+      });
+    });
+
+    els.historySearch.addEventListener("input", () => {
+      state.historyFilter.search = els.historySearch.value;
+      renderHistory();
+    });
+
+    els.toggleAllBtn.addEventListener("click", () => {
+      const items = [...els.ipoList.querySelectorAll("details.ipo-card")];
+      const nextOpen = els.toggleAllBtn.getAttribute("aria-expanded") !== "true";
+      items.forEach((d) => { d.open = nextOpen; });
+      syncToggleBtn(els.ipoList, els.toggleAllBtn);
+    });
+
+    els.historyToggleAll.addEventListener("click", () => {
+      const items = [...els.historyList.querySelectorAll("details.ipo-card")];
+      const nextOpen = els.historyToggleAll.getAttribute("aria-expanded") !== "true";
+      items.forEach((d) => { d.open = nextOpen; });
+      syncToggleBtn(els.historyList, els.historyToggleAll);
+    });
+
+    els.ipoList.addEventListener("toggle", () => syncToggleBtn(els.ipoList, els.toggleAllBtn), true);
+    els.historyList.addEventListener("toggle", () => syncToggleBtn(els.historyList, els.historyToggleAll), true);
+
+    els.ipoList.addEventListener("click", (e) => {
+      const btn = e.target.closest(".view-history-btn");
+      if (!btn) return;
+      const name = btn.dataset.name || "";
+      state.historyFilter.search = name;
+      els.historySearch.value = name;
+      setTab("history");
+      const first = els.historyList.querySelector("details.ipo-card");
+      if (first) first.open = true;
+    });
+  }
+
+  async function init() {
+    bindEvents();
+    try {
+      const res = await fetch("data.json", { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      state.data = await res.json();
+      const firstSnap = state.data.snapshots?.[0];
+      if (firstSnap) {
+        state.selectedDate = firstSnap.date;
+        state.selectedSlot = firstSnap.slot;
+      }
+      if (state.data.generated_at) {
+        const dt = new Date(state.data.generated_at);
+        els.footerUpdated.textContent = `Updated ${dt.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })} · GMP unofficial`;
+      }
+      renderSnapshot();
+    } catch (err) {
+      els.ipoList.innerHTML = `<div class="empty-state">Failed to load <code>data.json</code> (${esc(err.message)}). Serve this folder over HTTP.</div>`;
+    }
+  }
+
+  init();
+})();

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <title>IPO-Watcher Dashboard</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="kicker">DAILY PRE-CLOSE SIGNAL BOARD</div>
+        <h1>IPO-Watcher</h1>
+      </div>
+      <nav class="tabs" role="tablist" aria-label="Dashboard views">
+        <button id="tab-snapshot" class="tab active" type="button" role="tab" aria-selected="true" aria-controls="panel-snapshot">Snapshot</button>
+        <button id="tab-history" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-history">All History</button>
+      </nav>
+    </header>
+
+    <section id="panel-snapshot" role="tabpanel" aria-labelledby="tab-snapshot">
+      <div class="controls-card">
+        <div class="date-row">
+          <div class="field">
+            <label for="date-select">Date</label>
+            <select id="date-select" aria-label="Select report date"></select>
+          </div>
+          <div class="slot-toggle" role="group" aria-label="Time slot">
+            <button id="slot-am" class="slot-btn" type="button" data-slot="am">10 AM</button>
+            <button id="slot-pm" class="slot-btn" type="button" data-slot="pm">4 PM</button>
+          </div>
+          <div class="field grow">
+            <label for="search-input">Search</label>
+            <input id="search-input" type="search" placeholder="Search IPO name..." autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="sort-select">Sort by</label>
+            <select id="sort-select" aria-label="Sort IPOs">
+              <option value="verdict">Verdict (Best first)</option>
+              <option value="gmp_desc">GMP % (High → Low)</option>
+              <option value="sub_desc">Sub x (High → Low)</option>
+              <option value="min_asc">Min Invest (Low → High)</option>
+              <option value="close_asc">Close Date</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="chips-row">
+          <div class="chip-group" data-filter="category" aria-label="Filter by category">
+            <button type="button" class="chip active" data-value="all">All Types</button>
+            <button type="button" class="chip" data-value="mainboard">Mainboard</button>
+            <button type="button" class="chip" data-value="sme">SME</button>
+          </div>
+          <div class="chip-group" data-filter="verdict" aria-label="Filter by verdict">
+            <button type="button" class="chip active" data-value="all">All Signals</button>
+            <button type="button" class="chip chip-apply" data-value="APPLY">APPLY</button>
+            <button type="button" class="chip chip-watch" data-value="WATCH">WATCH</button>
+            <button type="button" class="chip chip-skip" data-value="SKIP">SKIP</button>
+          </div>
+          <div class="chip-group" data-filter="status" aria-label="Filter by status">
+            <button type="button" class="chip active" data-value="all">All Status</button>
+            <button type="button" class="chip" data-value="open">Open</button>
+            <button type="button" class="chip" data-value="closing">Closing Today</button>
+            <button type="button" class="chip" data-value="listing">Listing Today</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="summary-bar" class="summary-bar" aria-live="polite"></div>
+
+      <div class="section-head">
+        <h2 id="list-heading">Open IPOs</h2>
+        <button id="toggle-all-btn" class="ghost-btn" type="button" aria-expanded="false">Expand all</button>
+      </div>
+
+      <div id="ipo-list" class="card-stack"></div>
+
+      <section id="listings-section" class="listings-section" hidden>
+        <div class="section-head">
+          <h2>Listing Today</h2>
+          <span id="listings-count" class="count-pill"></span>
+        </div>
+        <div id="listings-list" class="card-stack"></div>
+      </section>
+    </section>
+
+    <section id="panel-history" role="tabpanel" aria-labelledby="tab-history" hidden>
+      <div class="controls-card">
+        <div class="date-row">
+          <div class="field grow">
+            <label for="history-search">Search history</label>
+            <input id="history-search" type="search" placeholder="Search any tracked IPO..." autocomplete="off" />
+          </div>
+          <div class="chip-group" data-history-filter="category" aria-label="Filter history by category">
+            <button type="button" class="chip active" data-value="all">All Types</button>
+            <button type="button" class="chip" data-value="mainboard">Mainboard</button>
+            <button type="button" class="chip" data-value="sme">SME</button>
+          </div>
+          <button id="history-toggle-all" class="ghost-btn" type="button" aria-expanded="false">Expand all</button>
+        </div>
+      </div>
+      <div id="history-summary" class="summary-bar"></div>
+      <div id="history-list" class="card-stack"></div>
+    </section>
+
+    <footer class="footer">
+      <span id="footer-sources">Sources: —</span>
+      <span id="footer-updated">GMP is unofficial · Not investment advice</span>
+    </footer>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
