@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reference: Indian IPO Glossary</title>
+  <link rel="stylesheet" href="../assets/course.css" />
+</head>
+<body>
+  <main class="page">
+    <nav class="course-nav">
+      <span>Indian IPO Course · Printable Reference</span>
+      <span><a href="../lessons/0001-allotment-math-and-quotas.html">← Lesson 0001</a></span>
+    </nav>
+
+    <p class="eyebrow">Quick Reference</p>
+    <h1>Indian IPO Glossary</h1>
+    <p class="subtitle">Core SEBI allotment terms plus the exact vocabulary used on <code>IPO-Watcher</code> cards (aligned with <code>GLOSSARY.md</code>).</p>
+
+    <h2>Categories &amp; Quotas</h2>
+    <dl class="glossary">
+      <div class="term">
+        <dt>RII (Retail Individual Investor)</dt>
+        <dd>Individuals, HUFs, and eligible NRIs applying up to ₹2,00,000 per PAN. Minimum 35% quota in Reg 6(1) issues; maximum 10% in Reg 6(2) issues. Computerized lottery when oversubscribed.</dd>
+      </div>
+      <div class="term">
+        <dt>sHNI / sNII (Small Non-Institutional Investor)</dt>
+        <dd>Applications above ₹2,00,000 up to ₹10,00,000. Gets 1/3rd of the NII quota (5% of a Reg 6(1) issue). Since 2022 SEBI rules, oversubscribed Mainboard sHNI uses a lottery for the minimum NII block (~₹2 lakh).</dd>
+      </div>
+      <div class="term">
+        <dt>bHNI / bNII (Big Non-Institutional Investor)</dt>
+        <dd>Applications above ₹10,00,000. Gets 2/3rds of the NII quota (10% of a Reg 6(1) issue). Oversubscribed Mainboard bHNI uses a lottery draw awarding the minimum NII block (~₹2 lakh) per lucky applicant.</dd>
+      </div>
+      <div class="term">
+        <dt>QIB (Qualified Institutional Buyer)</dt>
+        <dd>Mutual funds, insurance companies, banks, FPIs, and pension funds. Up to 50% in Reg 6(1) issues; at least 75% in Reg 6(2) issues. Allotment is strictly proportionate (pro-rata).</dd>
+      </div>
+      <div class="term">
+        <dt>Regulation 6(1) vs Regulation 6(2)</dt>
+        <dd>SEBI profitability routes. <strong>6(1)</strong> (profitable track record) reserves 50% QIB / 15% NII / 35% RII. <strong>6(2)</strong> (asset-heavy or loss-making tech route) shifts risk away from retail: 75% QIB / 15% NII / 10% RII.</dd>
+      </div>
+      <div class="term">
+        <dt>T+3 Timeline</dt>
+        <dd>SEBI's mandatory schedule since Dec 2023 (<code>SEBI/HO/CFD/TPD1/CIR/P/2023/140</code>): <code>T</code> = close day, <code>T+1</code> = allotment finalized, <code>T+2</code> = refunds &amp; Demat credit, <code>T+3</code> = listing on NSE/BSE (working days only).</dd>
+      </div>
+    </dl>
+
+    <h2>IPO-Watcher Decision Metrics</h2>
+    <dl class="glossary">
+      <div class="term">
+        <dt>Open IPO &amp; Closing Today</dt>
+        <dd>An issue currently accepting bids on NSE/BSE. Standard close is 5:00 PM IST on the final day, though many brokers close UPI mandates earlier.</dd>
+      </div>
+      <div class="term">
+        <dt>Grey Market Premium (GMP) &amp; GMP Range</dt>
+        <dd>Unofficial per-share premium (or discount) quoted above/below the upper issue price in the unregulated grey market. <strong>GMP Range</strong> shows the low-to-high spread across independent trackers.</dd>
+      </div>
+      <div class="term">
+        <dt>GMP Confidence</dt>
+        <dd><span class="badge good">HIGH</span> requires ≤3.0% spread and ≥3 trackers. <span class="badge bad">LOW</span> is missing GMP, &gt;5.0% spread, or ≤1 tracker. All other cases are <span class="badge warn">MED</span>.</dd>
+      </div>
+      <div class="term">
+        <dt>Verdict Badge</dt>
+        <dd><span class="badge good">STRONG</span> (3 PM only — Mainboard: low-end GMP ≥5%, Sub ≥2x, and mid GMP &gt;10% or mid GMP ≥6% with QIB ≥2x; SME: low-end GMP ≥20% &amp; Sub ≥5x), <span class="badge warn">NEUTRAL</span> (moderate/wide spread or 9 AM cap), or <span class="badge bad">WEAK</span>.</dd>
+      </div>
+      <div class="term">
+        <dt>Anchor Summary &amp; Industry P/E</dt>
+        <dd><strong>Anchor Summary</strong> rates institutional anchor book quality (<code>Strong</code>, <code>Mixed</code>, <code>Weak</code>, <code>None</code>) focused on domestic mutual funds, insurers, and sovereign funds. <strong>Industry P/E</strong> is the sector reference multiple used beside an IPO's own P/E.</dd>
+      </div>
+      <div class="term">
+        <dt>Retail Allotment Odds</dt>
+        <dd>Rough chance derived from Retail subscription (<code>~1 in N</code>, or <code>~100%</code> when Retail ≤1.05x). Remember: applying extra lots under the same PAN does not raise Retail odds.</dd>
+      </div>
+    </dl>
+
+    <footer class="lesson-footer">
+      Print this page (<code>Cmd+P</code>) for a 1-sheet desk reference during 3:00 PM pre-close checks.
+    </footer>
+  </main>
+</body>
+</html>

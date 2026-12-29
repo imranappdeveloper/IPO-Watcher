@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lesson 0001: Allotment Math &amp; Quotas</title>
+  <link rel="stylesheet" href="../assets/course.css" />
+</head>
+<body>
+  <main class="page">
+    <nav class="course-nav">
+      <span>Indian IPO Course · Lesson 0001</span>
+      <span><a href="../reference/ipo-glossary.html">Glossary &amp; Cheat Sheet →</a></span>
+    </nav>
+
+    <p class="eyebrow">Lesson 0001 · ~5 Minutes</p>
+    <h1>Allotment Math &amp; Quotas: How Shares Are Actually Divided</h1>
+    <p class="subtitle">Since you have already applied to IPOs before, we skip UPI clicks and go straight to the math that decides whether you get shares — and what actually improves your odds.</p>
+
+    <h2>1. The Hidden Split: Regulation 6(1) vs 6(2)</h2>
+    <p>Before checking GMP or subscription, check which SEBI eligibility route the company used. Under <a href="https://www.sebi.gov.in/" target="_blank" rel="noopener">SEBI (ICDR) Regulations, 2018</a>, the net offer to the public is divided in two completely different ways:</p>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Category</th>
+          <th>Application Size</th>
+          <th>Reg 6(1) (Profitable)</th>
+          <th>Reg 6(2) (Tech / Loss-Making)</th>
+          <th>Oversubscribed Rule</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>QIB</strong></td>
+          <td class="num">Institutional</td>
+          <td class="num">≤ 50%</td>
+          <td class="num">≥ 75%</td>
+          <td>Proportionate (pro-rata)</td>
+        </tr>
+        <tr>
+          <td><strong>bHNI (bNII)</strong></td>
+          <td class="num">&gt; ₹10 Lakh</td>
+          <td class="num">10% (⅔ of 15%)</td>
+          <td class="num">≤ 10% (⅔ of 15%)</td>
+          <td>Lottery (min NII block)</td>
+        </tr>
+        <tr>
+          <td><strong>sHNI (sNII)</strong></td>
+          <td class="num">&gt; ₹2L – ₹10L</td>
+          <td class="num">5% (⅓ of 15%)</td>
+          <td class="num">≤ 5% (⅓ of 15%)</td>
+          <td>Lottery (min NII block)</td>
+        </tr>
+        <tr>
+          <td><strong>Retail (RII)</strong></td>
+          <td class="num">Up to ₹2 Lakh</td>
+          <td class="num">≥ 35%</td>
+          <td class="num">≤ 10%</td>
+          <td>Lottery (1 min lot)</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="callout warn">
+      <strong>Why Reg 6(2) shrinks your odds:</strong> When a company does not meet the 3-year profit track record, SEBI cuts Retail's share from <strong>35% down to 10%</strong> — more than <strong>3× fewer retail lots</strong> for the same crowd of applicants.
+    </div>
+
+    <h2>2. The Three Rules That Actually Move Your Odds</h2>
+    <ul>
+      <li><strong>More lots on one PAN = zero extra odds in Retail.</strong> When Retail is oversubscribed (&gt;1×), every valid PAN gets <em>one</em> lottery ticket for <em>one</em> minimum lot (~₹14,000–₹15,000). Applying for 13 lots just locks up ₹1.95L for nothing.</li>
+      <li><strong>Same rule applies in sHNI &amp; bHNI since 2022.</strong> Under SEBI's 2022 ICDR amendment, both sHNI and bHNI switched from pure proportionate to a <strong>lottery draw</strong>. Applying ₹9 lakh in sHNI gives the exact same ticket as applying ~₹2.05 lakh in sHNI.</li>
+      <li><strong>Different PANs multiply your odds.</strong> Applying 1 lot each from <code>k</code> unique family PANs (spouse, parents, HUF) raises your chance of winning <em>at least one</em> allotment from <code>p</code> to <code>1 − (1 − p)^k</code>.</li>
+      <li><strong>One application per PAN across all brokers.</strong> Two applications from the same PAN — even via different brokers or categories (except allowed <em>Employee</em> or <em>Shareholder</em> quotas) — get <strong>all applications rejected</strong>.</li>
+      <li><strong>Check the bHNI vs Retail ratio on Day 3 at 3 PM.</strong> Often Retail is heavily crowded while <strong>bHNI</strong> (requiring &gt;₹10L) has a lower application-wise subscription — occasionally giving noticeably better odds per ₹10L-ticket if you have the capital.</li>
+    </ul>
+
+    <div class="callout">
+      <strong>Note on IPO-Watcher cards:</strong> <em>Retail Allotment Odds</em> (<code>~1 in N</code>) is estimated from Retail subscription. Always cross-check whether a hot issue also has a <strong>Shareholder quota</strong> (holding even 1 share of the parent company before RHP date) — that separate bucket is often far less crowded.
+    </div>
+
+    <h2>3. Interactive: Allotment Odds Calculator</h2>
+    <div class="widget" id="odds-calc">
+      <div class="widget-title">Test Real Numbers Before Applying</div>
+      <div class="grid-controls">
+        <div class="field">
+          <label for="calc-cat">Category</label>
+          <select id="calc-cat">
+            <option value="retail">Retail (1 min lot)</option>
+            <option value="shni">sHNI (&gt;₹2L–₹10L)</option>
+            <option value="bhni">bHNI (&gt;₹10L)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="calc-sub">Subscription (x)</label>
+          <input id="calc-sub" type="number" min="0.5" max="500" step="0.5" value="15" />
+        </div>
+        <div class="field">
+          <label for="calc-pans">Unique Family PANs</label>
+          <input id="calc-pans" type="number" min="1" max="6" step="1" value="3" />
+        </div>
+        <div class="field">
+          <label for="calc-lots">Lots / Size per PAN</label>
+          <select id="calc-lots">
+            <option value="min">Minimum ticket (1 lot / min block)</option>
+            <option value="max">Max ticket inside bucket</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="metrics-row">
+        <div class="metric-box">
+          <div class="metric-label">Per-PAN Chance</div>
+          <div class="metric-value" id="out-single">—</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">Approx Ratio</div>
+          <div class="metric-value" id="out-ratio">—</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">At Least 1 Allotment</div>
+          <div class="metric-value" id="out-combined">—</div>
+        </div>
+      </div>
+      <p class="widget-note" id="out-note"></p>
+    </div>
+
+    <p style="font-size:0.9rem;color:var(--muted);">
+      <em>Precision note:</em> Real <strong>sHNI / bHNI</strong> lottery odds depend on <em>application count</em> vs <em>number of NII blocks</em> (not pure rupee subscription multiple, since larger bids inflate rupee subscription without adding extra tickets). For Retail, application-wise subscription is usually close to 1-lot subscription.
+    </p>
+
+    <h2>4. Recall Quiz (Build Storage Strength)</h2>
+    <div class="widget" data-quiz>
+      <div class="widget-title">Check Your Mastery — 3 Questions</div>
+
+      <div class="quiz-item" data-answer="1" data-explanation="Under SEBI's 2022 rule, sHNI is a lottery for the minimum NII block when oversubscribed — extra money inside ₹2L–₹10L adds zero extra tickets.">
+        <p class="quiz-q">1. An IPO's sHNI bucket is oversubscribed 20×. You have ₹8 lakh on one PAN. What gives the best capital efficiency?</p>
+        <div class="quiz-options">
+          <button class="quiz-btn">Apply ₹8 lakh inside the sHNI bucket</button>
+          <button class="quiz-btn">Apply ₹2.1 lakh inside the sHNI bucket</button>
+          <button class="quiz-btn">Apply ₹2 lakh twice across two brokers</button>
+        </div>
+        <div class="quiz-feedback"></div>
+      </div>
+
+      <div class="quiz-item" data-answer="2" data-explanation="Regulation 6(2) (for companies without the 3-year profit track record) caps Retail at 10% instead of 35% and pushes at least 75% to QIBs.">
+        <p class="quiz-q">2. A loss-making tech startup lists under Regulation 6(2). What is the maximum Retail quota allowed?</p>
+        <div class="quiz-options">
+          <button class="quiz-btn">Thirty five percent of net offer size</button>
+          <button class="quiz-btn">Twenty five percent of net offer size</button>
+          <button class="quiz-btn">Ten percent of the total net offer size</button>
+        </div>
+        <div class="quiz-feedback"></div>
+      </div>
+
+      <div class="quiz-item" data-answer="0" data-explanation="Under T+3 (SEBI/HO/CFD/TPD1/CIR/P/2023/140), T is close day, T+1 is allotment, T+2 is refund/Demat credit, and T+3 is listing.">
+        <p class="quiz-q">3. An IPO closes on Tuesday (all working days). Under SEBI's T+3 rule, when do shares list on NSE/BSE?</p>
+        <div class="quiz-options">
+          <button class="quiz-btn">Friday morning on the same trading week</button>
+          <button class="quiz-btn">Thursday morning on the same trading week</button>
+          <button class="quiz-btn">Monday morning on the next trading week</button>
+        </div>
+        <div class="quiz-feedback"></div>
+      </div>
+
+      <div class="quiz-score"></div>
+    </div>
+
+    <div class="callout">
+      <strong>Primary source to read:</strong> <a href="https://zerodha.com/varsity/" target="_blank" rel="noopener">Zerodha Varsity — IPO Markets</a> for the book-building walk-through, and <a href="https://www.chittorgarh.com/" target="_blank" rel="noopener">Chittorgarh</a> to inspect a real Basis of Allotment PDF (notice how Retail, sHNI, and bHNI application counts differ from rupee multiples).
+    </div>
+
+    <footer class="lesson-footer">
+      <p><strong>Stuck or curious?</strong> Ask me any follow-up in chat (for example: <em>"How does the Shareholder quota work?"</em> or <em>"When is bHNI better than 5 Retail PANs?"</em>). Ready for <strong>Lesson 0002: Reading Subscription Curves &amp; Timing (9 AM vs 3 PM)</strong>? Just say <code>next</code>.</p>
+      <p>Links: <a href="../reference/ipo-glossary.html">Printable Glossary</a> · <a href="../MISSION.md">Mission</a></p>
+    </footer>
+  </main>
+
+  <script src="../assets/quiz.js"></script>
+  <script>
+    (function () {
+      var catEl = document.getElementById('calc-cat');
+      var subEl = document.getElementById('calc-sub');
+      var pansEl = document.getElementById('calc-pans');
+      var lotsEl = document.getElementById('calc-lots');
+
+      var outSingle = document.getElementById('out-single');
+      var outRatio = document.getElementById('out-ratio');
+      var outCombined = document.getElementById('out-combined');
+      var outNote = document.getElementById('out-note');
+
+      function update() {
+        var cat = catEl.value;
+        var sub = Math.max(0.1, parseFloat(subEl.value) || 1);
+        var pans = Math.max(1, Math.min(20, parseInt(pansEl.value, 10) || 1));
+        var lots = lotsEl.value;
+
+        var p = sub <= 1.05 ? 1 : (1 / sub);
+        var combined = 1 - Math.pow(1 - p, pans);
+
+        outSingle.textContent = (p * 100).toFixed(p >= 0.1 ? 1 : 2) + '%';
+        outRatio.textContent = sub <= 1.05 ? '~100%' : ('1 in ' + sub.toFixed(1));
+        outCombined.textContent = (combined * 100).toFixed(combined >= 0.1 ? 1 : 2) + '%';
+
+        if (sub <= 1.05) {
+          outNote.textContent = 'Undersubscribed or ~1x: nearly guaranteed allotment for valid bids. Watch out for weak demand / negative listing risk!';
+        } else if (lots === 'max' && (cat === 'retail' || cat === 'shni' || cat === 'bhni')) {
+          outNote.textContent = 'Myth alert: applying the maximum ticket inside ' + cat.toUpperCase() + ' gives the SAME odds as the minimum ticket — extra cash sits idle.';
+        } else if (cat === 'retail' && pans > 1) {
+          outNote.textContent = 'Splitting across ' + pans + ' unique PANs jumps your odds from ' + (p * 100).toFixed(1) + '% to ' + (combined * 100).toFixed(1) + '% — the #1 legitimate edge in Retail.';
+        } else {
+          outNote.textContent = 'At ' + sub.toFixed(1) + 'x oversubscription, use the minimum ticket per PAN. Check Day-3 3 PM bHNI vs Retail application counts before committing big capital.';
+        }
+      }
+
+      [catEl, subEl, pansEl, lotsEl].forEach(function (el) {
+        el.addEventListener('input', update);
+        el.addEventListener('change', update);
+      });
+      update();
+    })();
+  </script>
+</body>
+</html>
