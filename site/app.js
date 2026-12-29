@@ -257,6 +257,10 @@
     const warnHtml = ipo.verdict_warn
       ? `<span class="warn">⚠ ${esc(ipo.verdict_warn)}</span>`
       : "";
+    const confLevel = String(ipo.gmp_confidence || "MED").toUpperCase();
+    const confCls = confLevel === "HIGH" ? "c-high" : confLevel === "LOW" ? "c-low" : "c-med";
+    const confLabel = ipo.gmp_confidence_label || confLevel;
+    const confPillHtml = `<span class="conf-pill ${confCls}">${esc(confLabel)}</span>`;
     const oddsHtml = ipo.retail_odds
       ? `<div class="ds">${esc(ipo.retail_odds)}</div>`
       : "";
@@ -264,7 +268,7 @@
     return `
       <details class="ipo-card" data-verdict="${esc(ipo.verdict)}">
         <summary>
-          <div>
+          <div class="ipo-head">
             <div class="ipo-name">${esc(ipo.name)}</div>
             <div class="ipo-sub">
               <span class="tag">${esc(ipo.category)}</span>
@@ -273,17 +277,17 @@
             </div>
           </div>
           <span class="badge ${esc(ipo.verdict)}">${esc(ipo.verdict)}</span>
-          <div class="metric">
+          <div class="metric m-gmp">
             <div class="m-label">GMP</div>
-            <div class="m-val tabular ${gmpClass(ipo.gmp_pct_num)}">${esc(gmpPctAvg.primary)}${trendArrow}</div>
+            <div class="m-val tabular ${gmpClass(ipo.gmp_pct_num)}"><span>${esc(gmpPctAvg.primary)}${trendArrow}</span> ${confPillHtml}</div>
             ${gmpPctAvg.caption ? `<div class="ds tabular">${esc(gmpPctAvg.caption)}</div>` : ""}
           </div>
-          <div class="metric hide-xs">
+          <div class="metric m-sub">
             <div class="m-label">Sub</div>
             <div class="m-val tabular">${esc(subAvg.primary)}</div>
             ${subAvg.caption ? `<div class="ds tabular">${esc(subAvg.caption)}</div>` : ""}
           </div>
-          <div class="metric hide-xs">
+          <div class="metric m-min">
             <div class="m-label">Min Invest</div>
             <div class="m-val tabular">${esc(ipo.min_invest || "N/A")}</div>
           </div>
@@ -302,7 +306,7 @@
             </div>
             <div class="detail-cell">
               <div class="dl">GMP / Est. Listing</div>
-              <div class="dv tabular ${gmpClass(ipo.gmp_pct_num)}">${esc(gmpRsAvg.primary)} (${esc(gmpPctAvg.primary)}${trendArrow})</div>
+              <div class="dv tabular ${gmpClass(ipo.gmp_pct_num)}">${esc(gmpRsAvg.primary)} (${esc(gmpPctAvg.primary)}${trendArrow}) ${confPillHtml}</div>
               ${gmpRsAvg.caption || gmpPctAvg.caption ? `<div class="ds tabular">Range: ${esc(gmpRsAvg.caption || ipo.gmp)} · ${esc(gmpPctAvg.caption || ipo.gmp_pct)}</div>` : ""}
               <div class="ds">Est. listing: ${esc(estListAvg.primary)}${estListAvg.caption ? ` (${esc(estListAvg.caption)})` : ""}</div>
             </div>
@@ -347,9 +351,9 @@
     const c = snap.counts;
     els.summaryBar.innerHTML = `
       <span class="stat-pill"><strong>${c.total}</strong> Total</span>
-      <span class="stat-pill apply"><strong>${c.apply}</strong> APPLY</span>
-      <span class="stat-pill watch"><strong>${c.watch}</strong> WATCH</span>
-      <span class="stat-pill skip"><strong>${c.skip}</strong> SKIP</span>
+      <span class="stat-pill strong"><strong>${c.strong}</strong> STRONG</span>
+      <span class="stat-pill neutral"><strong>${c.neutral}</strong> NEUTRAL</span>
+      <span class="stat-pill weak"><strong>${c.weak}</strong> WEAK</span>
       <span class="stat-pill"><strong>${c.closing_today}</strong> Closing Today</span>
       ${c.listings_today ? `<span class="stat-pill"><strong>${c.listings_today}</strong> Listing Today</span>` : ""}
     `;
@@ -395,7 +399,7 @@
           const subTag = hasVal(item.sub_total) ? `<span class="tag">Sub ${esc(item.sub_total)}</span>` : "";
           return `
           <div class="listing-card">
-            <div>
+            <div class="ipo-head">
               <div class="ipo-name">${esc(item.name)}</div>
               <div class="ipo-sub">
                 <span class="tag">${esc(item.category || "")}</span>
@@ -489,9 +493,9 @@
           .join("");
         const latestAvg = formatAvgRange(item.latest_gmp_pct, { suffix: "%", signed: true, decimals: 1 });
         return `
-          <details class="ipo-card" data-verdict="${esc(item.latest_verdict)}" data-ipo-key="${esc(item.key)}">
+          <details class="ipo-card history-card" data-verdict="${esc(item.latest_verdict)}" data-ipo-key="${esc(item.key)}">
             <summary>
-              <div>
+              <div class="ipo-head">
                 <div class="ipo-name">${esc(item.name)}</div>
                 <div class="ipo-sub">
                   <span class="tag">${esc(item.category)}</span>
@@ -500,20 +504,20 @@
                 </div>
               </div>
               <span class="badge ${esc(item.latest_verdict)}">${esc(item.latest_verdict)}</span>
-              <div class="metric">
+              <div class="metric m-gmp">
                 <div class="m-label">Latest GMP</div>
                 <div class="m-val tabular ${gmpClass(item.latest_gmp_pct_num)}">${esc(latestAvg.primary)}</div>
                 ${latestAvg.caption ? `<div class="ds tabular">${esc(latestAvg.caption)}</div>` : ""}
               </div>
-              <div class="metric hide-xs">
+              <div class="metric m-trend">
                 <div class="m-label">Trend</div>
                 <div class="m-val tabular ${item.points.length > 1 ? gmpClass(item.gmp_delta) : ""}">${esc(deltaStr)}</div>
               </div>
-              <div class="hide-xs">${renderSparkline(item.points)}</div>
+              <div class="m-spark">${renderSparkline(item.points)}</div>
               <span class="chevron" aria-hidden="true">▾</span>
             </summary>
             <div class="card-body">
-              <div class="history-table-wrap">
+              <div class="history-table-wrap" tabindex="0" role="region" aria-label="Snapshot history for ${esc(item.name)}">
                 <table class="history-table">
                   <thead>
                     <tr>

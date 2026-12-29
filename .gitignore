@@ -1,3 +1,6 @@
 __pycache__/
 .DS_Store
 *.pyc
+
+# graft's local graph cache — regenerable, not committed (run `graft build`).
+/graft/

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="dark" />
   <title>IPO-Watcher Dashboard</title>
   <link rel="stylesheet" href="styles.css" />
@@ -28,8 +28,8 @@
             <select id="date-select" aria-label="Select report date"></select>
           </div>
           <div class="slot-toggle" role="group" aria-label="Time slot">
-            <button id="slot-am" class="slot-btn" type="button" data-slot="am">10 AM</button>
-            <button id="slot-pm" class="slot-btn" type="button" data-slot="pm">4 PM</button>
+            <button id="slot-am" class="slot-btn" type="button" data-slot="am">9 AM</button>
+            <button id="slot-pm" class="slot-btn" type="button" data-slot="pm">3 PM</button>
           </div>
           <div class="field grow">
             <label for="search-input">Search</label>
@@ -55,9 +55,9 @@
           </div>
           <div class="chip-group" data-filter="verdict" aria-label="Filter by verdict">
             <button type="button" class="chip active" data-value="all">All Signals</button>
-            <button type="button" class="chip chip-apply" data-value="APPLY">APPLY</button>
-            <button type="button" class="chip chip-watch" data-value="WATCH">WATCH</button>
-            <button type="button" class="chip chip-skip" data-value="SKIP">SKIP</button>
+            <button type="button" class="chip chip-strong" data-value="STRONG">STRONG</button>
+            <button type="button" class="chip chip-neutral" data-value="NEUTRAL">NEUTRAL</button>
+            <button type="button" class="chip chip-weak" data-value="WEAK">WEAK</button>
           </div>
           <div class="chip-group" data-filter="status" aria-label="Filter by status">
             <button type="button" class="chip active" data-value="all">All Status</button>
@@ -89,7 +89,7 @@
 
     <section id="panel-history" role="tabpanel" aria-labelledby="tab-history" hidden>
       <div class="controls-card">
-        <div class="date-row">
+        <div class="history-controls-row">
           <div class="field grow">
             <label for="history-search">Search history</label>
             <input id="history-search" type="search" placeholder="Search any tracked IPO..." autocomplete="off" />
@@ -99,13 +99,20 @@
             <button type="button" class="chip" data-value="mainboard">Mainboard</button>
             <button type="button" class="chip" data-value="sme">SME</button>
           </div>
-          <button id="history-clear-btn" type="button" class="clear-btn" hidden>Clear filters</button>
-          <button id="history-toggle-all" class="ghost-btn" type="button" aria-expanded="false">Expand all</button>
+          <div class="history-actions">
+            <button id="history-clear-btn" type="button" class="clear-btn" hidden>Clear filters</button>
+            <button id="history-toggle-all" class="ghost-btn" type="button" aria-expanded="false">Expand all</button>
+          </div>
         </div>
       </div>
       <div id="history-summary" class="summary-bar"></div>
       <div id="history-list" class="card-stack"></div>
     </section>
+
+    <div class="trust-note">
+      <div><strong>Note:</strong> Data signal only — not SEBI-registered advice. GMP is unofficial.</div>
+      <div><strong>Rules:</strong> STRONG = low-end GMP &amp; sub pass threshold · NEUTRAL = mixed/wide gap or 9 AM cap · WEAK = low/flat GMP.</div>
+    </div>
 
     <footer class="footer">
       <span id="footer-sources">Sources: —</span>

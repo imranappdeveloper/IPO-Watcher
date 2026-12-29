@@ -34,6 +34,7 @@ def _normalize_name(name: str) -> str:
 
 def _enrich_ipo(ipo: dict, is_closing: bool) -> dict:
     verdict_info = rs.compute_verdict(ipo, is_closing)
+    conf_info = rs.compute_gmp_confidence(ipo)
     gmp_nums = rs.parse_numbers(ipo.get("gmp_pct"))
     gmp_mid = round(sum(gmp_nums) / len(gmp_nums), 2) if gmp_nums else 0.0
     gmp_low = round(min(gmp_nums), 2) if gmp_nums else 0.0
@@ -53,6 +54,9 @@ def _enrich_ipo(ipo: dict, is_closing: bool) -> dict:
         "gmp_pct_low": gmp_low,
         "gmp_pct_high": gmp_high,
         "gmp_wide_spread": rs.has_wide_spread(ipo.get("gmp_pct")),
+        "gmp_confidence": conf_info["level"],
+        "gmp_confidence_label": conf_info["label"],
+        "gmp_sources_count": conf_info["sources_count"],
         "sub_total_num": sub_total_num,
         "qib_num": qib_num,
         "min_invest_num": min_invest_num,
@@ -94,13 +98,13 @@ def build_index(reports_dir: Path) -> dict:
             "slot": slot,
             "mode": mode,
             "date_label": raw.get("date_label") or date_str,
-            "time_label": raw.get("time_label") or ("10:00 AM IST" if slot == "am" else "4:00 PM IST"),
+            "time_label": raw.get("time_label") or ("9:00 AM IST" if slot == "am" else "3:00 PM IST"),
             "sources": raw.get("sources") or "",
             "counts": {
                 "total": len(ipos),
-                "apply": sum(1 for i in ipos if i["verdict"] == "APPLY"),
-                "watch": sum(1 for i in ipos if i["verdict"] == "WATCH"),
-                "skip": sum(1 for i in ipos if i["verdict"] == "SKIP"),
+                "strong": sum(1 for i in ipos if i["verdict"] == "STRONG"),
+                "neutral": sum(1 for i in ipos if i["verdict"] == "NEUTRAL"),
+                "weak": sum(1 for i in ipos if i["verdict"] == "WEAK"),
                 "closing_today": sum(1 for i in ipos if i.get("closing_today")),
                 "listings_today": len(listings_today),
             },

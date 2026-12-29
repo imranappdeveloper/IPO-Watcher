@@ -24,9 +24,13 @@ _Avoid_: Variance, error margin
 The reference sector price-to-earnings multiple used alongside an IPO's own P/E ratio. An IPO's P/E is only shown when a valid **Industry P/E** reference is available.
 _Avoid_: Standalone P/E
 
+**GMP Confidence**:
+A conservative data-quality pill shown beside **GMP** (`HIGH`, `MED`, or `LOW`, plus the count of independent trackers when available). `HIGH` requires ≤3.0% spread and ≥3 trackers; `LOW` is assigned for missing/N/A GMP, >5.0% spread, or ≤1 tracker; all other cases (including missing `gmp_sources_count` or 2 trackers) are `MED`.
+_Avoid_: Accuracy score, certainty rating
+
 **Verdict Badge**:
-A quick conservative signal rendered on each card: `APPLY` (4 PM only — Mainboard: low-end GMP ≥5%, Sub ≥2x, and either mid GMP >10% or mid GMP ≥6% with QIB ≥2x; SME: low-end GMP ≥20% and Sub ≥5x), `WATCH` (moderate demand, wide spread, or 10 AM morning cap), or `SKIP` (weak GMP or weak demand).
-_Avoid_: Recommendation, buy rating
+A quick conservative signal rendered on each card: `STRONG` (3 PM only — Mainboard: low-end GMP ≥5%, Sub ≥2x, and either mid GMP >10% or mid GMP ≥6% with QIB ≥2x; SME: low-end GMP ≥20% and Sub ≥5x), `NEUTRAL` (moderate demand, wide spread, or 9 AM morning cap), or `WEAK` (weak GMP or weak demand).
+_Avoid_: Recommendation, buy rating, apply/skip instruction
 
 **Anchor Summary**:
 A short quality indicator derived from the institutional anchor book (`Strong`, `Mixed`, `Weak`, or `None`), focused on domestic mutual funds, insurance, and sovereign participation.
@@ -37,13 +41,13 @@ A rough allotment chance derived from the Retail subscription multiple (`~1 in N
 _Avoid_: Guaranteed allotment
 
 **Morning Watch**:
-The daily 10:00 AM IST snapshot covering all **Open IPO** issues using the same compact card layout as **Pre-Close Snapshot**, with verdict badges capped at `WATCH` until institutional bids arrive. Also sends a separate **Listing Today** PNG card when IPOs are debuting that day.
+The daily 9:00 AM IST snapshot covering all **Open IPO** issues using the same compact card layout as **Pre-Close Snapshot**, with verdict badges capped at `NEUTRAL` until institutional bids arrive. Also sends a separate **Listing Today** PNG card when IPOs are debuting that day.
 _Avoid_: Simple morning view
 
 **Listing Today**:
-An IPO scheduled to debut/list on NSE or BSE on the current trading day. Shown only in the 10:00 AM **Morning Watch** as a separate `*-listings.png` image below the Open IPOs card.
+An IPO scheduled to debut/list on NSE or BSE on the current trading day. Shown only in the 9:00 AM **Morning Watch** as a separate `*-listings.png` image below the Open IPOs card.
 _Avoid_: Debut list, opening bell sheet
 
 **Pre-Close Snapshot**:
-The daily summary captured one hour before standard **Closing Today** time (4:00 PM IST), prioritizing key decision parameters for **Closing Today** issues.
+The daily summary captured two hours before standard **Closing Today** time (3:00 PM IST), prioritizing key decision parameters for **Closing Today** issues.
 _Avoid_: Daily digest, end-of-day report

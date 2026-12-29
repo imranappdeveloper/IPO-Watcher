@@ -83,8 +83,28 @@ def has_wide_spread(gmp_pct: str) -> bool:
     return len(nums) >= 2 and (max(nums) - min(nums)) >= 4.0
 
 
+def compute_gmp_confidence(ipo: dict) -> dict:
+    """Compute conservative GMP confidence pill (HIGH / MED / LOW) from spread & source count."""
+    raw_pct = str(ipo.get("gmp_pct") or "").strip()
+    nums = parse_numbers(raw_pct) if raw_pct and raw_pct.lower() != "n/a" else []
+    spread = (max(nums) - min(nums)) if len(nums) >= 2 else 0.0
+    raw_src = ipo.get("gmp_sources_count")
+    src_n = raw_src if (isinstance(raw_src, int) and not isinstance(raw_src, bool) and raw_src >= 0) else None
+
+    if not nums or spread > 5.0 or (src_n is not None and src_n <= 1):
+        level = "LOW"
+    elif spread <= 3.0 and (src_n is not None and src_n >= 3):
+        level = "HIGH"
+    else:
+        level = "MED"
+
+    cls = {"HIGH": "c-high", "MED": "c-med", "LOW": "c-low"}[level]
+    label = f"{level} · {src_n}" if (src_n is not None and src_n > 0) else level
+    return {"level": level, "label": label, "cls": cls, "sources_count": src_n}
+
+
 def compute_verdict(ipo: dict, is_closing: bool) -> dict:
-    """Compute conservative APPLY / WATCH / SKIP verdict with 1-line reason & warning."""
+    """Compute conservative STRONG / NEUTRAL / WEAK verdict with 1-line reason & warning."""
     gmp_nums = parse_numbers(ipo.get("gmp_pct"))
     gmp_low = min(gmp_nums) if gmp_nums else 0.0
     gmp_mid = sum(gmp_nums) / len(gmp_nums) if gmp_nums else 0.0
@@ -97,9 +117,9 @@ def compute_verdict(ipo: dict, is_closing: bool) -> dict:
 
     def make(key, rank, reason, warn="", dim=False):
         styles = {
-            "APPLY": ("#34d399", "rgba(16,185,129,0.18)", "#10b981", "rgba(16,185,129,0.45)"),
-            "WATCH": ("#facc15", "rgba(234,179,8,0.16)", "#eab308", "#263549"),
-            "SKIP": ("#fb7185", "rgba(244,63,94,0.14)", "#f43f5e", "#263549"),
+            "STRONG": ("#34d399", "rgba(16,185,129,0.18)", "#10b981", "rgba(16,185,129,0.45)"),
+            "NEUTRAL": ("#facc15", "rgba(234,179,8,0.16)", "#eab308", "#263549"),
+            "WEAK": ("#fb7185", "rgba(244,63,94,0.14)", "#f43f5e", "#263549"),
         }
         fg, bg, dot, border = styles[key]
         return {
@@ -107,34 +127,34 @@ def compute_verdict(ipo: dict, is_closing: bool) -> dict:
             "border": border, "dim": dim, "reason": reason, "warn": warn,
         }
 
-    # 10 AM: never emit APPLY before institutional QIB bids arrive.
+    # 9 AM: never emit STRONG before institutional QIB bids arrive.
     if not is_closing:
         if gmp_mid < 3.0 or (is_sme and gmp_mid < 10.0):
             if min_val >= 100000:
                 prefix = "0% GMP" if gmp_mid <= 0.1 else "Low GMP"
-                return make("SKIP", 2, f"{prefix} · High {cap_tag}", warn="SME", dim=True)
+                return make("WEAK", 2, f"{prefix} · High {cap_tag}", warn="SME", dim=True)
             reason = "No GMP gain" if gmp_mid <= 0.1 else "Low GMP"
-            return make("SKIP", 2, reason, warn="SME" if is_sme else "", dim=True)
-        reason = "Strong early · 4 PM" if gmp_mid >= 6.0 else "Check at 4 PM"
+            return make("WEAK", 2, reason, warn="SME" if is_sme else "", dim=True)
+        reason = "Strong early · 3 PM" if gmp_mid >= 6.0 else "Check at 3 PM"
         warn = f"High {cap_tag}" if min_val >= 100000 else ("Wide spread" if wide else "")
-        return make("WATCH", 1, reason, warn=warn)
+        return make("NEUTRAL", 1, reason, warn=warn)
 
-    # 4 PM Pre-Close: stricter SME vs Mainboard rules.
+    # 3 PM Pre-Close: stricter SME vs Mainboard rules.
     if is_sme:
         if gmp_low >= 20.0 and sub_mid >= 5.0:
-            return make("APPLY", 0, f"SME Sub {sub_mid:.1f}x", warn="Wide spread" if wide else "")
+            return make("STRONG", 0, f"SME Sub {sub_mid:.1f}x", warn="Wide spread" if wide else "")
         if gmp_mid >= 10.0 and sub_mid >= 2.0:
             warn = f"High {cap_tag}" if min_val >= 100000 else "SME"
-            return make("WATCH", 1, f"SME · low end {gmp_low:.1f}%", warn=warn)
+            return make("NEUTRAL", 1, f"SME · low end {gmp_low:.1f}%", warn=warn)
         if min_val >= 100000:
             prefix = "0% GMP" if gmp_mid <= 0.1 else ("Thin sub" if gmp_mid >= 10.0 else "Low GMP")
-            return make("SKIP", 2, f"{prefix} · High {cap_tag}", warn="SME", dim=True)
-        return make("SKIP", 2, "Low SME safety", warn="SME", dim=True)
+            return make("WEAK", 2, f"{prefix} · High {cap_tag}", warn="SME", dim=True)
+        return make("WEAK", 2, "Low SME safety", warn="SME", dim=True)
 
-    # Mainboard 4 PM Pre-Close
+    # Mainboard 3 PM Pre-Close
     if gmp_low >= 5.0 and sub_mid >= 2.0 and (gmp_mid > 10.0 or (gmp_mid >= 6.0 and qib >= 2.0)):
         reason = f"Strong QIB {qib:.1f}x" if qib >= 2.0 else f"High GMP · Sub {sub_mid:.1f}x"
-        return make("APPLY", 0, reason, warn="Wide spread" if wide else "")
+        return make("STRONG", 0, reason, warn="Wide spread" if wide else "")
 
     if gmp_mid >= 3.0:
         if gmp_low < 5.0 and qib >= 2.0:
@@ -143,10 +163,10 @@ def compute_verdict(ipo: dict, is_closing: bool) -> dict:
             reason = f"Thin sub {sub_mid:.1f}x"
         else:
             reason = f"QIB {qib:.1f}x · wait" if qib > 0 else "QIB N/A · wait"
-        return make("WATCH", 1, reason, warn="Wide spread" if wide else "")
+        return make("NEUTRAL", 1, reason, warn="Wide spread" if wide else "")
 
     reason = "No GMP gain" if gmp_mid <= 0.1 else "Low GMP"
-    return make("SKIP", 2, reason, dim=True)
+    return make("WEAK", 2, reason, dim=True)
 
 
 def format_trend(raw) -> str:
@@ -336,7 +356,7 @@ def format_sources(raw) -> str:
     return "Chittorgarh, InvestorGain"
 
 
-CARDS_PER_PAGE = 4
+CARDS_PER_PAGE = 2
 
 
 def chunk_items(items: list, size: int = CARDS_PER_PAGE) -> list[list]:
@@ -349,7 +369,7 @@ def chunk_items(items: list, size: int = CARDS_PER_PAGE) -> list[list]:
 def compute_canvas_height(shown: list) -> int:
     """Compute crisp dynamic canvas height for a page of cards."""
     if not shown:
-        return 240
+        return 240 + 52
     total_cards_h = 0
     for item in shown:
         ch = 114
@@ -372,11 +392,11 @@ def compute_canvas_height(shown: list) -> int:
             if item.get("anchor_summary") and (item.get("close_date") or item.get("listing_date") or item.get("closing_today")):
                 ch += 16
         total_cards_h += ch + 9
-    return 162 + total_cards_h
+    return 162 + 52 + total_cards_h
 
 
 def render_html(data: dict, page_enriched: list | None = None, page_idx: int = 1, total_pages: int = 1) -> str:
-    """Render mobile-first 390px Dark Signal Board with APPLY/WATCH/SKIP verdicts."""
+    """Render mobile-first 390px Dark Signal Board with STRONG/NEUTRAL/WEAK verdicts."""
     mode = (data.get("mode") or "all").lower()
     is_closing = mode == "closing"
     raw_ipos = data.get("ipos", [])
@@ -386,25 +406,30 @@ def render_html(data: dict, page_enriched: list | None = None, page_idx: int = 1
     all_enriched = [(i, compute_verdict(i, is_closing)) for i in ipos]
     all_enriched.sort(key=lambda pair: pair[1]["rank"])
     counts = {
-        "APPLY": sum(1 for _, v in all_enriched if v["key"] == "APPLY"),
-        "WATCH": sum(1 for _, v in all_enriched if v["key"] == "WATCH"),
-        "SKIP": sum(1 for _, v in all_enriched if v["key"] == "SKIP"),
+        "STRONG": sum(1 for _, v in all_enriched if v["key"] == "STRONG"),
+        "NEUTRAL": sum(1 for _, v in all_enriched if v["key"] == "NEUTRAL"),
+        "WEAK": sum(1 for _, v in all_enriched if v["key"] == "WEAK"),
     }
     enriched = page_enriched if page_enriched is not None else all_enriched
 
-    time_label = esc(data.get("time_label") or ("4:00 PM IST" if is_closing else "10:00 AM IST"))
+    time_label = esc(data.get("time_label") or ("3:00 PM IST" if is_closing else "9:00 AM IST"))
     date_label = esc(data.get("date_label", ""))
     kicker_cls = "kicker urgent" if is_closing else "kicker"
     title = data.get("title") or ("Pre-Close Decision" if is_closing else "Morning Watch")
     empty_msg = "No IPOs closing today." if is_closing else "No open IPOs today."
     footer_right = "Check UPI cutoff ~4:30 PM" if is_closing else "GMP unofficial"
     page_tag = f' <span class="page-pill">PAGE {page_idx}/{total_pages}</span>' if total_pages > 1 else ""
+    rules_line = (
+        "<strong>Rules:</strong> STRONG = low-end GMP &amp; sub pass threshold · NEUTRAL = mixed/wide gap · WEAK = low/flat GMP."
+        if is_closing
+        else "<strong>9 AM rule:</strong> Capped at NEUTRAL until 3 PM live QIB bids arrive."
+    )
 
     summary_html = f"""
   <div class="summary">
-    <div class="sum-box sum-apply"><span class="sum-n tabular">{counts['APPLY']}</span><span class="sum-l">APPLY</span></div>
-    <div class="sum-box sum-watch"><span class="sum-n tabular">{counts['WATCH']}</span><span class="sum-l">WATCH</span></div>
-    <div class="sum-box sum-skip"><span class="sum-n tabular">{counts['SKIP']}</span><span class="sum-l">SKIP</span></div>
+    <div class="sum-box sum-strong"><span class="sum-n tabular">{counts['STRONG']}</span><span class="sum-l">STRONG</span></div>
+    <div class="sum-box sum-neutral"><span class="sum-n tabular">{counts['NEUTRAL']}</span><span class="sum-l">NEUTRAL</span></div>
+    <div class="sum-box sum-weak"><span class="sum-n tabular">{counts['WEAK']}</span><span class="sum-l">WEAK</span></div>
   </div>""" if enriched else ""
 
     cards = []
@@ -422,13 +447,15 @@ def render_html(data: dict, page_enriched: list | None = None, page_idx: int = 1
             dim_cls = " card-dim" if v["dim"] else ""
 
             # Shorten verbose morning reasons so badge row stays cleanly on 1 line
-            reason_txt = str(v["reason"]).replace("Strong early · 4 PM", "Strong · 4 PM").replace("Check at 4 PM", "Check · 4 PM")
+            reason_txt = str(v["reason"]).replace("Strong early · 3 PM", "Strong · 3 PM").replace("Check at 3 PM", "Check · 3 PM")
 
             # Average-first profit & GMP display (range shown as subtle caption)
             hero_val, hero_cap, hero_lbl = format_profit_display(i.get("est_profit"))
             hero_cap_html = f'<div class="hero-cap tabular">{hero_cap}</div>' if hero_cap else ""
             trend_html = format_trend(i.get("gmp_trend"))
             gmp_primary, gmp_cap = format_gmp_display(i.get("gmp_pct"), i.get("gmp"), trend_html)
+            conf = compute_gmp_confidence(i)
+            conf_pill = f'<span class="conf-pill {conf["cls"]}">{esc(conf["label"])}</span>'
 
             # Row 1: Category | Band -> Est. Listing (midpoint)  ||  Min Invest
             sep = '<span class="sep">|</span>'
@@ -516,7 +543,7 @@ def render_html(data: dict, page_enriched: list | None = None, page_idx: int = 1
             </div>
           </div>
           <div class="stat-row">
-            <span class="stat">{gmp_primary}{gmp_cap}</span>
+            <span class="stat">{gmp_primary}{gmp_cap}{conf_pill}</span>
             <span class="stat">Sub <strong class="tabular">{esc(i.get("sub_total"))}</strong></span>
           </div>
           <div class="bar-track">
@@ -605,12 +632,12 @@ def render_html(data: dict, page_enriched: list | None = None, page_idx: int = 1
   }}
   .sum-n {{ font-size: 15px; font-weight: 900; }}
   .sum-l {{ font-size: 10px; font-weight: 800; margin-left: 3px; letter-spacing: 0.3px; }}
-  .sum-apply {{ background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.3); color: #34d399; }}
-  .sum-apply .sum-l {{ color: #a7f3d0; }}
-  .sum-watch {{ background: rgba(234,179,8,0.11); border: 1px solid rgba(234,179,8,0.28); color: #facc15; }}
-  .sum-watch .sum-l {{ color: #fef08a; }}
-  .sum-skip {{ background: rgba(244,63,94,0.10); border: 1px solid rgba(244,63,94,0.24); color: #fb7185; }}
-  .sum-skip .sum-l {{ color: #fecdd3; }}
+  .sum-strong {{ background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.3); color: #34d399; }}
+  .sum-strong .sum-l {{ color: #a7f3d0; }}
+  .sum-neutral {{ background: rgba(234,179,8,0.11); border: 1px solid rgba(234,179,8,0.28); color: #facc15; }}
+  .sum-neutral .sum-l {{ color: #fef08a; }}
+  .sum-weak {{ background: rgba(244,63,94,0.10); border: 1px solid rgba(244,63,94,0.24); color: #fb7185; }}
+  .sum-weak .sum-l {{ color: #fecdd3; }}
   .stack {{ display: flex; flex-direction: column; gap: 9px; }}
   .card {{
     background: #16202e;
@@ -696,6 +723,20 @@ def render_html(data: dict, page_enriched: list | None = None, page_idx: int = 1
   .stat {{ color: #94a3b8; display: inline-flex; align-items: baseline; gap: 2px; }}
   .stat strong {{ color: #f8fafc; }}
   .range-cap {{ font-size: 8.8px; color: #64748b; margin-left: 4px; font-weight: 500; }}
+  .conf-pill {{
+    font-size: 7.8px;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+    padding: 1px 4.5px;
+    border-radius: 4px;
+    margin-left: 4px;
+    vertical-align: middle;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }}
+  .c-high {{ color: #34d399; background: rgba(16,185,129,0.14); border: 1px solid rgba(16,185,129,0.32); }}
+  .c-med {{ color: #fbbf24; background: rgba(245,158,11,0.13); border: 1px solid rgba(245,158,11,0.30); }}
+  .c-low {{ color: #fb7185; background: rgba(244,63,94,0.12); border: 1px solid rgba(244,63,94,0.28); }}
   .bar-track {{
     height: 4px;
     border-radius: 99px;
@@ -754,8 +795,19 @@ def render_html(data: dict, page_enriched: list | None = None, page_idx: int = 1
   .trend-dn {{ color: #fb7185; font-weight: 800; }}
   .trend-fl {{ color: #94a3b8; font-weight: 700; }}
   .close-today {{ color: #fb7185; font-weight: 800; }}
+  .trust-note {{
+    margin-top: 10px;
+    padding: 7px 10px;
+    background: #101925;
+    border: 1px solid #1f2d40;
+    border-radius: 8px;
+    font-size: 8.7px;
+    line-height: 1.42;
+    color: #94a3b8;
+  }}
+  .trust-note strong {{ color: #cbd5e1; }}
   .ftr {{
-    margin-top: 12px;
+    margin-top: 8px;
     padding-bottom: 2px;
     display: flex;
     justify-content: space-between;
@@ -778,6 +830,10 @@ def render_html(data: dict, page_enriched: list | None = None, page_idx: int = 1
   </div>
   {summary_html}
   <div class="stack">{''.join(cards)}</div>
+  <div class="trust-note">
+    <div><strong>Note:</strong> Data signal only — not SEBI-registered advice. GMP is unofficial.</div>
+    <div>{rules_line}</div>
+  </div>
   <div class="ftr">
     <span>{sources_txt}</span>
     <span>{footer_right}</span>
@@ -801,7 +857,7 @@ def build_caption(data: dict) -> str:
     if enriched:
         lines.append("")
         for i, v in enriched:
-            icon = "🟢" if v["key"] == "APPLY" else "🟡" if v["key"] == "WATCH" else "🔴"
+            icon = "🟢" if v["key"] == "STRONG" else "🟡" if v["key"] == "NEUTRAL" else "🔴"
             suffix = " · Closes TODAY" if (not is_closing and i.get("closing_today")) else ""
             lines.append(f"{icon} [{v['key']}] {i['name']} — GMP {i['gmp']} ({i['gmp_pct']}) · Sub {i['sub_total']}{suffix}")
     site_url = os.environ.get("IPO_SITE_URL", "").strip()
@@ -843,9 +899,9 @@ def send_telegram_photo(png_path: str, caption: str):
 
 
 def render_listings_html(data: dict) -> str:
-    """Render mobile-first 390px Option D (3-Tile Metric Grid) for IPOs listing today (10 AM only)."""
+    """Render mobile-first 390px Option D (3-Tile Metric Grid) for IPOs listing today (9 AM only)."""
     listings = data.get("listings_today") or []
-    time_label = esc(data.get("time_label") or "10:00 AM IST")
+    time_label = esc(data.get("time_label") or "9:00 AM IST")
     date_label = esc(data.get("date_label", ""))
     sources_txt = esc(format_sources(data.get("sources")))
 
@@ -1129,6 +1185,32 @@ def send_telegram_album(png_paths: list[str], caption: str):
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
 
 
+def sync_report_to_git(repo_root: Path, paths: list[Path], label: str) -> None:
+    """Auto-commit and push updated report files + site/data.json so GitHub Pages updates."""
+    existing = [str(p.resolve()) for p in paths if p.exists()]
+    if not existing:
+        return
+    try:
+        subprocess.run(["git", "add", "--", *existing], cwd=repo_root, check=True, capture_output=True, text=True)
+        diff = subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=repo_root)
+        if diff.returncode == 0:
+            print("Git sync: no changes to commit")
+            return
+        subprocess.run(
+            ["git", "commit", "-m", f"data: update IPO report {label}"],
+            cwd=repo_root,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        subprocess.run(["git", "push"], cwd=repo_root, check=True, capture_output=True, text=True)
+        print(f"Git sync: pushed {label}")
+    except subprocess.CalledProcessError as exc:
+        detail = (exc.stderr or exc.stdout or str(exc)).strip().splitlines()
+        msg = detail[-1] if detail else str(exc)
+        print(f"Git sync warning: {msg}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("json_file")
@@ -1148,7 +1230,8 @@ def main():
     width = 390
     chrome = find_chrome()
 
-    # Render & send main Open/Closing dashboard (max 4 IPOs per page, album if 2+ pages)
+    rendered_paths: list[Path] = []
+    # Render & send main Open/Closing dashboard (max 2 IPOs per page, album if 2+ pages)
     if shown or not listings_today:
         all_enriched = sorted(((i, compute_verdict(i, is_closing)) for i in shown), key=lambda p: p[1]["rank"])
         pages = chunk_items(all_enriched, CARDS_PER_PAGE)
@@ -1161,6 +1244,7 @@ def main():
             html_str = render_html(data, page_enriched=page_pairs, page_idx=idx, total_pages=total_pages)
             _screenshot_html(chrome, html_str, page_out, width, height)
             page_paths.append(str(page_out))
+            rendered_paths.append(page_out)
             print(f"Rendered: {page_out}")
 
         if not args.no_send:
@@ -1172,11 +1256,12 @@ def main():
                 send_telegram_album(page_paths, caption)
                 print(f"Telegram sendMediaGroup ({len(page_paths)} pages): OK")
 
-    # Render & send separate Listing Today PNG (10:00 AM Morning Watch only)
+    # Render & send separate Listing Today PNG (9:00 AM Morning Watch only)
     if listings_today:
         list_out = out_path.with_name(f"{out_path.stem}-listings{out_path.suffix}")
         list_h = 122 + len(listings_today) * 116
         _screenshot_html(chrome, render_listings_html(data), list_out, width, list_h)
+        rendered_paths.append(list_out)
         print(f"Rendered: {list_out}")
         if not args.no_send:
             send_telegram_photo(str(list_out), build_listings_caption(data))
@@ -1190,6 +1275,8 @@ def main():
         site_data_path = repo_root / "site" / "data.json"
         index = build_site.write_site_data(reports_dir, site_data_path)
         print(f"Updated site data: {site_data_path} ({len(index['snapshots'])} snapshots)")
+        if not args.no_send:
+            sync_report_to_git(repo_root, [Path(args.json_file), *rendered_paths, site_data_path], Path(args.json_file).stem)
 
 
 if __name__ == "__main__":

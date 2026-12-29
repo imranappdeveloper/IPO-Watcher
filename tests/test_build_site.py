@@ -77,9 +77,16 @@ class TestBuildSite(unittest.TestCase):
             pm_ipo = data["snapshots"][0]["ipos"][0]
             am_ipo = data["snapshots"][1]["ipos"][0]
 
-            # Verdict rules match render_and_send.py (morning capped at WATCH, 4PM qualifies APPLY)
-            self.assertEqual(am_ipo["verdict"], "WATCH")
-            self.assertEqual(pm_ipo["verdict"], "APPLY")
+            # Verdict rules match render_and_send.py (morning capped at NEUTRAL, 4PM qualifies STRONG)
+            self.assertEqual(am_ipo["verdict"], "NEUTRAL")
+            self.assertEqual(pm_ipo["verdict"], "STRONG")
+            self.assertEqual(data["snapshots"][0]["counts"]["strong"], 1)
+            self.assertEqual(data["snapshots"][0]["counts"]["neutral"], 0)
+            self.assertEqual(data["snapshots"][0]["counts"]["weak"], 0)
+            self.assertEqual(data["snapshots"][1]["counts"]["neutral"], 1)
+            self.assertEqual(pm_ipo["gmp_confidence"], "MED")
+            self.assertEqual(pm_ipo["gmp_confidence_label"], "MED")
+            self.assertIsNone(pm_ipo["gmp_sources_count"])
             self.assertEqual(pm_ipo["retail_odds"], "Odds ~1 in 4")
             self.assertAlmostEqual(pm_ipo["gmp_pct_num"], 19.0)
             self.assertAlmostEqual(pm_ipo["sub_total_num"], 8.4)
@@ -91,7 +98,7 @@ class TestBuildSite(unittest.TestCase):
             alpha = data["history"][0]
             self.assertEqual(alpha["name"], "Alpha Corp")
             self.assertEqual([p["snapshot_id"] for p in alpha["points"]], ["2026-12-24-am", "2026-12-24-pm"])
-            self.assertEqual(alpha["latest_verdict"], "APPLY")
+            self.assertEqual(alpha["latest_verdict"], "STRONG")
             self.assertAlmostEqual(alpha["gmp_delta"], 4.7)
 
     def test_build_index_handles_empty_reports_and_listings_today(self):
@@ -120,6 +127,81 @@ class TestBuildSite(unittest.TestCase):
             with_listing = build_site.build_index(reports)
             self.assertEqual(len(with_listing["snapshots"][0]["listings_today"]), 1)
             self.assertEqual(with_listing["snapshots"][0]["listings_today"][0]["name"], "Anjali LabTech")
+
+    def test_compute_gmp_confidence_rules(self):
+        import render_and_send as rs
+
+        # N/A or empty -> LOW
+        self.assertEqual(
+            rs.compute_gmp_confidence({"gmp_pct": "N/A"}),
+            {"level": "LOW", "label": "LOW", "cls": "c-low", "sources_count": None},
+        )
+        self.assertEqual(
+            rs.compute_gmp_confidence({"gmp_pct": ""}),
+            {"level": "LOW", "label": "LOW", "cls": "c-low", "sources_count": None},
+        )
+        self.assertEqual(
+            rs.compute_gmp_confidence({"gmp_pct": "TBD", "gmp_sources_count": 3}),
+            {"level": "LOW", "label": "LOW · 3", "cls": "c-low", "sources_count": 3},
+        )
+
+        # Wide spread (>5.0%) -> LOW
+        self.assertEqual(
+            rs.compute_gmp_confidence({"gmp_pct": "+10–16%", "gmp_sources_count": 4}),
+            {"level": "LOW", "label": "LOW · 4", "cls": "c-low", "sources_count": 4},
+        )
+
+        # Single source (<=1) -> LOW
+        self.assertEqual(
+            rs.compute_gmp_confidence({"gmp_pct": "+12.0%", "gmp_sources_count": 1}),
+            {"level": "LOW", "label": "LOW · 1", "cls": "c-low", "sources_count": 1},
+        )
+        self.assertEqual(
+            rs.compute_gmp_confidence({"gmp_pct": "+12.0%", "gmp_sources_count": 0}),
+            {"level": "LOW", "label": "LOW", "cls": "c-low", "sources_count": 0},
+        )
+
+        # 3+ sources & tight spread (<=3.0%) -> HIGH
+        self.assertEqual(
+            rs.compute_gmp_confidence({"gmp_pct": "+12–15%", "gmp_sources_count": 3}),
+            {"level": "HIGH", "label": "HIGH · 3", "cls": "c-high", "sources_count": 3},
+        )
+        self.assertEqual(
+            rs.compute_gmp_confidence({"gmp_pct": "+14.0%", "gmp_sources_count": 5}),
+            {"level": "HIGH", "label": "HIGH · 5", "cls": "c-high", "sources_count": 5},
+        )
+
+        # Missing gmp_sources_count with single value -> MED
+        self.assertEqual(
+            rs.compute_gmp_confidence({"gmp_pct": "+14.0%"}),
+            {"level": "MED", "label": "MED", "cls": "c-med", "sources_count": None},
+        )
+
+        # 2 sources -> MED
+        self.assertEqual(
+            rs.compute_gmp_confidence({"gmp_pct": "+14–15%", "gmp_sources_count": 2}),
+            {"level": "MED", "label": "MED · 2", "cls": "c-med", "sources_count": 2},
+        )
+
+        # Spread 3.0–5.0% with 3+ sources -> MED
+        self.assertEqual(
+            rs.compute_gmp_confidence({"gmp_pct": "+10–14%", "gmp_sources_count": 3}),
+            {"level": "MED", "label": "MED · 3", "cls": "c-med", "sources_count": 3},
+        )
+
+        # Invalid bool / str / negative -> treated as missing
+        self.assertEqual(
+            rs.compute_gmp_confidence({"gmp_pct": "+14.0%", "gmp_sources_count": True}),
+            {"level": "MED", "label": "MED", "cls": "c-med", "sources_count": None},
+        )
+        self.assertEqual(
+            rs.compute_gmp_confidence({"gmp_pct": "+14.0%", "gmp_sources_count": "3"}),
+            {"level": "MED", "label": "MED", "cls": "c-med", "sources_count": None},
+        )
+        self.assertEqual(
+            rs.compute_gmp_confidence({"gmp_pct": "+14.0%", "gmp_sources_count": -1}),
+            {"level": "MED", "label": "MED", "cls": "c-med", "sources_count": None},
+        )
 
     def test_caption_includes_site_url_when_configured(self):
         import os
